@@ -12,7 +12,6 @@ import com.guicedee.client.scopes.mutiny.CallScopeUniInterceptor;
 module com.guicedee.client {
 		requires transitive com.google.guice;
 		requires transitive io.github.classgraph;
-		requires transitive tools.jackson.databind;
 
 		//requires transitive jakarta.validation;
 		
@@ -38,6 +37,8 @@ module com.guicedee.client {
 		requires io.smallrye.mutiny;
 		
 		uses IGuiceProvider;
+        uses com.guicedee.client.services.IGuiceDiscovery;
+        uses com.guicedee.client.services.IJsonCodec;
 		uses IOnCallScopeEnter;
 		uses IOnCallScopeExit;
 		uses IWebSocketMessageReceiver;

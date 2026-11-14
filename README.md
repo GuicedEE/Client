@@ -108,6 +108,8 @@ IGuicePreStartup  →  Injector created  →  IGuicePostStartup
 | `IGuiceModule` | Contribute Guice bindings |
 | `IGuiceProvider` | Supply the `IGuiceContext` implementation |
 | `IGuiceConfigurator` | Configure classpath scanning and module filtering |
+| `IGuiceDiscovery` | Register application classes and packages for [SPI discovery](SPI_DISCOVERY.md) |
+| `IJsonCodec` | Optional JSON representation; see [activation and migration](JSON_OPT_IN.md) |
 
 ## 🗺️ Module Graph
 
@@ -116,7 +118,6 @@ flowchart LR
     com_guicedee_client["com.guicedee.client"]
     com_guicedee_client --> com_google_guice["com.google.guice"]
     com_guicedee_client --> io_github_classgraph["io.github.classgraph"]
-    com_guicedee_client --> com_fasterxml_jackson_databind["com.fasterxml.jackson.databind"]
     com_guicedee_client --> io_vertx_core["io.vertx.core"]
     com_guicedee_client --> io_smallrye_mutiny["io.smallrye.mutiny"]
 ```
@@ -157,7 +158,7 @@ auditLog.info("User signed in");
 
 ## 🔍 Classpath Scanner Configuration
 
-GuicedEE uses [ClassGraph](https://github.com/classgraph/classgraph) under the hood.
+GuicedEE supports [explicit discovery through `IGuiceDiscovery`](SPI_DISCOVERY.md), with the contract in `client`. Set `GUICEDEE_DISCOVERY_MODE=spi` for adapted core/Vert.x applications with complete registrations. ClassGraph remains the compatibility default for applications using automatic discovery or integrations that still require raw scan metadata.
 The scan scope is controlled through a set of SPI interfaces — implement them and register via `ServiceLoader` / JPMS `provides`.
 
 ### Module & JAR filtering

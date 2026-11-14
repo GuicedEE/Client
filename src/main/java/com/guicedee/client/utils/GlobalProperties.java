@@ -16,20 +16,12 @@
 	*/
 package com.guicedee.client.utils;
 
-import com.fasterxml.jackson.annotation.JsonAutoDetect;
-import com.fasterxml.jackson.annotation.JsonInclude;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.ObjectMapper;
 import com.google.inject.Singleton;
-import com.guicedee.client.IGuiceContext;
 import lombok.extern.log4j.Log4j2;
 
 import java.util.HashMap;
 import java.util.Map;
 
-import static com.fasterxml.jackson.annotation.JsonAutoDetect.Visibility.ANY;
-import static com.fasterxml.jackson.annotation.JsonAutoDetect.Visibility.NONE;
-import static com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL;
 
 /**
  * Container for application-wide properties keyed by a named group and property key.
@@ -40,8 +32,6 @@ import static com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL;
  * @since 08 Jul 2017
  */
 @Singleton
-@JsonAutoDetect(fieldVisibility = ANY, getterVisibility = NONE, setterVisibility = NONE)
-@JsonInclude(NON_NULL)
 @Log4j2
 public class GlobalProperties
 {
@@ -165,20 +155,18 @@ public class GlobalProperties
 		}
 		
 		/**
-			* Returns a JSON implementation of the toString()
+			* Uses the optional JSON representation, or the map's string form when absent.
 			*
-			* @return A JSON Representation
+			* @return A JSON or map representation
 			*/
 		@Override
 		public String toString()
 		{
 				try
 				{
-						return IGuiceContext
-														.get(ObjectMapper.class)
-														.writeValueAsString(this);
+						return JsonRepresentation.find().map(json -> json.write(this)).orElseGet(globalProperties::toString);
 				}
-				catch (JacksonException e)
+				catch (RuntimeException e)
 				{
 						log.error("Non-Mappable character in GlobalProperties Map, Can't toString()", e);
 						return super.toString();

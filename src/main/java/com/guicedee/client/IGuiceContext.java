@@ -45,6 +45,8 @@ public interface IGuiceContext {
      * Module names registered for scanning when filtering is enabled.
      */
     Set<String> registerModuleForScanning = new LinkedHashSet<>();
+    /** Application-owned scan roots; retain the actual module layer or classpath location. */
+    Set<Class<?>> scanRoots = new LinkedHashSet<>();
     /**
      * Additional Guice modules to include during injector creation.
      */
@@ -257,7 +259,7 @@ public interface IGuiceContext {
         type = type.substring(0, type.length() - 1);
         if (!loaderClasses.containsKey(type)) {
             IGuiceConfig<?> config = getContext().getConfig();
-            if (config.isServiceLoadWithClassPath()) {
+            if (config.isServiceLoadWithClassPath() && !com.guicedee.client.utils.Discovery.isSpiOnly()) {
                 for (ClassInfo classInfo : instance()
                         .getScanResult()
                         .getAllClassesImplementing(type)) {
@@ -300,21 +302,10 @@ public interface IGuiceContext {
      * @return a set of instantiated services
      */
     static <T> Set<T> loaderToSetNoInjection(ServiceLoader<T> loader) {
-        Set<Class<T>> loadeds = new HashSet<>();
-        IGuiceConfig<?> config = getContext().getConfig();
+        // Bootstrap services are registered providers. Starting ClassGraph here re-enters
+        // configuration before its scan settings are applied. The old scan results were
+        // never added to output; leave annotation discovery to the configured scan phase.
         String type = loader.toString();
-        type = type.replace("java.util.ServiceLoader[", "");
-        type = type.substring(0, type.length() - 1);
-        if (config.isServiceLoadWithClassPath() && instance().getScanResult() != null) {
-            for (ClassInfo classInfo : instance()
-                    .getScanResult()
-                    .getAllClassesImplementing(type)) {
-                Class<T> load = (Class<T>) ClassLoading.loadClass(classInfo);
-                loadeds.add(load);
-            }
-        }
-
-        Set<Class<T>> completed = new LinkedHashSet<>();
         Set<T> output = new LinkedHashSet<>();
         // Use ServiceLoader.stream() to handle individual provider failures gracefully
         // so that a missing optional dependency (e.g. vertx-auth-oauth2) doesn't prevent
@@ -323,7 +314,6 @@ public interface IGuiceContext {
             try {
                 T newInstance = provider.get();
                 output.add(newInstance);
-                completed.add((Class<T>) newInstance.getClass());
             } catch (NoClassDefFoundError e) {
                 LogManager.getLogger(IGuiceContext.class).debug("❌ Provider not found to provide instance of '{}' to Set: {}", type, e.getMessage(), e);
             } catch (Throwable T) {
@@ -348,7 +338,7 @@ public interface IGuiceContext {
         if (!loaderClasses.containsKey(type)) {
             Set<Class> loadeds = new HashSet<>();
             IGuiceConfig<?> config = getContext().getConfig();
-            if (config.isServiceLoadWithClassPath()) {
+            if (config.isServiceLoadWithClassPath() && !com.guicedee.client.utils.Discovery.isSpiOnly()) {
                 for (ClassInfo classInfo : instance()
                         .getScanResult()
                         .getAllClassesImplementing(type)) {
@@ -417,6 +407,20 @@ public interface IGuiceContext {
                 .getConfig()
                 .setIncludeModuleAndJars(true)
         ;
+    }
+
+    /**
+     * Registers the module containing an application class, or its exact JAR/directory
+     * on the classpath. Register companion application modules with their own anchor.
+     * Call before injection; a class literal does not initialize the application class.
+     *
+     * @param applicationClass a class in the application module or classpath entry
+     */
+    static void registerModule(Class<?> applicationClass) {
+        java.util.Objects.requireNonNull(applicationClass, "applicationClass");
+        scanRoots.add(applicationClass);
+        if (applicationClass.getModule().isNamed()) registerModuleForScanning.add(applicationClass.getModule().getName());
+        instance().getConfig().setIncludeModuleAndJars(true);
     }
 
     /**

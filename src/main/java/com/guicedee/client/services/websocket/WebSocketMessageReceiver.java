@@ -1,9 +1,5 @@
 package com.guicedee.client.services.websocket;
 
-import com.fasterxml.jackson.annotation.JsonAnySetter;
-import com.fasterxml.jackson.annotation.JsonAutoDetect;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -11,20 +7,12 @@ import lombok.Setter;
 import java.util.HashMap;
 import java.util.Map;
 
-import static com.fasterxml.jackson.annotation.JsonAutoDetect.Visibility.ANY;
-import static com.fasterxml.jackson.annotation.JsonAutoDetect.Visibility.NONE;
-import static com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL;
 
 /**
  * DTO for messages received over WebSocket connections.
  *
  * @param <J> the concrete receiver type
  */
-@JsonAutoDetect(fieldVisibility = ANY,
-	getterVisibility = NONE,
-	setterVisibility = NONE)
-@JsonInclude(NON_NULL)
-@JsonIgnoreProperties(ignoreUnknown = true)
 @Getter
 @Setter
 @NoArgsConstructor
@@ -54,8 +42,7 @@ public class WebSocketMessageReceiver<J extends WebSocketMessageReceiver<J>>
 		 * @param key the data key
 		 * @param value the data value
 		 */
-		@JsonAnySetter
-		public void add(String key, String value)
+				public void add(String key, String value)
 		{
 				data.put(key, value);
 		}
