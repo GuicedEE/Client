@@ -102,6 +102,12 @@ public class CallScopeUniInterceptor
         if (values == null || values.isEmpty()) {
             return Collections.emptyMap();
         }
+        // The common scope contains only CallScopeProperties. Preserve snapshot
+        // semantics (including null values) without a HashMap table and entry node.
+        if (values.size() == 1) {
+            var entry = values.entrySet().iterator().next();
+            return Collections.singletonMap(entry.getKey(), entry.getValue());
+        }
         return new HashMap<>(values);
     }
 

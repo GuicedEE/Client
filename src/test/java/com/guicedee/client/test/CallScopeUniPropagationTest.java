@@ -84,6 +84,38 @@ class CallScopeUniPropagationTest {
     // ── Tests ──
 
     @Test
+    void singleValueUniSnapshotSurvivesSourceMutationAndRestoresNulls() throws Exception {
+        Method capture = com.guicedee.client.scopes.mutiny.CallScopeUniInterceptor.class
+                .getDeclaredMethod("captureCallScope", CallScoper.class);
+        capture.setAccessible(true);
+        var interceptor = new com.guicedee.client.scopes.mutiny.CallScopeUniInterceptor();
+        for (String initial : new String[]{"captured", null}) {
+            var snapshot = runOnContext(() -> {
+                var original = new HashMap<Key<?>, Object>();
+                original.put(Key.get(String.class), initial);
+                setScopeMap(original);
+                @SuppressWarnings("unchecked")
+                var saved = (Map<Key<?>, Object>) capture.invoke(interceptor, scoper);
+                original.put(Key.get(String.class), "changed");
+                original.put(Key.get(Integer.class), 7);
+                setScopeMap(new HashMap<>());
+                return saved;
+            });
+            assertEquals(1, snapshot.size());
+            assertTrue(snapshot.containsKey(Key.get(String.class)));
+            assertEquals(initial, snapshot.get(Key.get(String.class)));
+            runOnContext(() -> {
+                setScopeMap(new HashMap<>());
+                scoper.setValues(snapshot);
+                assertEquals(snapshot, scoper.getValues());
+                scoper.seed(Integer.class, 9);
+                assertEquals(1, snapshot.size(), "A restored scope must not mutate its captured snapshot");
+                setScopeMap(new HashMap<>());
+            });
+        }
+    }
+
+    @Test
     @DisplayName("Scope values remain accessible through Uni.map() on same Vert.x context")
     void scopeValuesAccessibleThroughUniMapOnSameContext() throws Exception {
         runOnContext(() -> {
