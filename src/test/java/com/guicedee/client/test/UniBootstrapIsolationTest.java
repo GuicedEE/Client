@@ -12,6 +12,41 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 
 class UniBootstrapIsolationTest {
+    @Test void singletonScopeLookupIsReusedAndFollowsInjectorReplacement() {
+        var source = Uni.createFrom().item("value");
+        var boots = new AtomicInteger();
+        for (int restart = 0; restart < 2; restart++) {
+            var lookups = new AtomicInteger();
+            var actual = Guice.createInjector(new AbstractModule() {
+                protected void configure() { bind(CallScoper.class).in(Scopes.SINGLETON); }
+            });
+            Injector observed = (Injector) Proxy.newProxyInstance(Injector.class.getClassLoader(),
+                    new Class[]{Injector.class}, (proxy, method, args) -> {
+                        if (method.getName().equals("getInstance")) lookups.incrementAndGet();
+                        try { return method.invoke(actual, args); }
+                        catch (java.lang.reflect.InvocationTargetException failure) { throw failure.getCause(); }
+                    });
+            IGuiceContext.contexts.put("default", context(Optional.of(observed), boots));
+            var interceptor = new CallScopeUniInterceptor();
+            for (int i = 0; i < 100; i++) interceptor.onUniCreation(source);
+            assertEquals(1, lookups.get(), "Resolve the singleton once for each injector, not each Uni operator");
+        }
+        assertEquals(0, boots.get());
+    }
+    @Test void customUnscopedProvidersAreNotMemoized() {
+        var source = Uni.createFrom().item("value");
+        var resolutions = new AtomicInteger();var boots = new AtomicInteger();
+        var injector = Guice.createInjector(new AbstractModule() {
+            protected void configure() {
+                bind(CallScoper.class).toProvider(() -> { resolutions.incrementAndGet();return new CallScoper(); })
+                        .in(Scopes.NO_SCOPE);
+            }
+        });
+        IGuiceContext.contexts.put("default", context(Optional.of(injector), boots));
+        var interceptor = new CallScopeUniInterceptor();
+        for (int i = 0; i < 3; i++) interceptor.onUniCreation(source);
+        assertEquals(3, resolutions.get());assertEquals(0, boots.get());
+    }
     Map<String,IGuiceContext> previous;
     @BeforeEach void save() {previous=new HashMap<>(IGuiceContext.contexts);IGuiceContext.contexts.clear();}
     @AfterEach void restore() {IGuiceContext.contexts.clear();IGuiceContext.contexts.putAll(previous);}

@@ -94,6 +94,24 @@ public final class Discovery {
             Set<io.github.classgraph.ClassInfo> infos = new LinkedHashSet<>(scan.getClassesWithAnnotation(annotation));
             Repeatable repeatable = annotation.getAnnotation(Repeatable.class);
             if (repeatable != null) infos.addAll(scan.getClassesWithAnnotation(repeatable.value()));
+            // ClassGraph stores package annotations separately from annotated classes.
+            for (var pkg : scan.getPackageInfo()) {
+                if (pkg.getDirectAnnotationInfo(annotation.getName()) == null
+                        && (repeatable == null || pkg.getDirectAnnotationInfo(repeatable.value().getName()) == null)) continue;
+                var info = scan.getClassInfo(pkg.getName() + ".package-info");
+                if (info != null) {
+                    elements.add(ClassLoading.loadClass(info).getPackage());
+                } else if (!pkg.getClassInfo().isEmpty()) {
+                    elements.add(ClassLoading.loadClass(pkg.getClassInfo().getFirst()).getPackage());
+                } else {
+                    try {
+                        elements.add(Class.forName(pkg.getName() + ".package-info", false,
+                                Thread.currentThread().getContextClassLoader()).getPackage());
+                    } catch (ClassNotFoundException failure) {
+                        throw new IllegalArgumentException("Cannot load annotated package " + pkg.getName(), failure);
+                    }
+                }
+            }
             for (var info : infos) {
                 Class<?> type = ClassLoading.loadClass(info);
                 elements.add(type.getSimpleName().equals("package-info") ? type.getPackage() : type);
@@ -102,6 +120,12 @@ public final class Discovery {
         List<A> result = new ArrayList<>();
         for (var element : elements) result.addAll(Arrays.asList(element.getAnnotationsByType(annotation)));
         return List.copyOf(result);
+    }
+    /** A global configuration has one declaring class or package, in either discovery mode. */
+    public static <A extends Annotation> Optional<A> singleAnnotation(Class<A> annotation) {
+        var values = annotations(annotation);
+        if (values.size() > 1) throw new IllegalStateException("Only one " + annotation.getSimpleName() + " configuration may be defined");
+        return values.stream().findFirst();
     }
     public static boolean hasRegisteredAnnotation(String name) {
         return java.util.stream.Stream.concat(registeredClasses().stream(), registeredPackages().stream())

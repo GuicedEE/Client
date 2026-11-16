@@ -220,7 +220,7 @@ public class CallScoper implements Scope
             props.setSource(CallScopeSource.Unknown);
             seed(CallScopeProperties.class, props);
             @SuppressWarnings("rawtypes")
-            Set<IOnCallScopeEnter> scopeEnters = IGuiceContext.loaderToSet(ServiceLoader.load(IOnCallScopeEnter.class));
+            Set<IOnCallScopeEnter> scopeEnters = scopeListeners(IOnCallScopeEnter.class);
             for (IOnCallScopeEnter<?> scopeEnter : scopeEnters)
             {
                 try
@@ -299,7 +299,7 @@ public class CallScoper implements Scope
             // another participant on this context is still inside the scope
             return;
         }
-        Set<IOnCallScopeExit> scopeExits = IGuiceContext.loaderToSet(ServiceLoader.load(IOnCallScopeExit.class));
+        Set<IOnCallScopeExit> scopeExits = scopeListeners(IOnCallScopeExit.class);
         for (IOnCallScopeExit<?> scopeExit : scopeExits)
         {
             try
@@ -313,6 +313,19 @@ public class CallScoper implements Scope
             }
         }
         setScopeMap(null);
+    }
+
+    private static <T extends Comparable<T>> Set<T> scopeListeners(Class<T> type)
+    {
+        // Discovery already records empty results. Avoid recreating a ServiceLoader and
+        // temporary sets on every request, but recheck the shared cache so reset or late
+        // registrations take effect. Never cache injected listener instances here.
+        Set<Class> known = IGuiceContext.loaderClasses.get(type.getName());
+        if (known != null && known.isEmpty())
+        {
+            return Set.of();
+        }
+        return IGuiceContext.loaderToSet(ServiceLoader.load(type));
     }
 
     /**

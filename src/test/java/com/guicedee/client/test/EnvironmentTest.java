@@ -53,13 +53,16 @@ class EnvironmentTest {
         assertEquals("", result);
     }
     @Test
-    void getSystemPropertyOrEnvironmentResolvedDefaultIsPersisted() {
+    void defaultsAreNotPromotedToSystemProperties() {
         setProperty("ENVTEST_RESOLVE_INNER", "inner-val");
         System.clearProperty("env.test.resolve.outer");
         propsToClean.add("env.test.resolve.outer");
         String result = Environment.getSystemPropertyOrEnvironment("env.test.resolve.outer", "${ENVTEST_RESOLVE_INNER}");
         assertEquals("inner-val", result);
-        assertEquals("inner-val", System.getProperty("env.test.resolve.outer"));
+        assertNull(System.getProperty("env.test.resolve.outer"));
+        assertEquals("second", Environment.getSystemPropertyOrEnvironment("env.test.resolve.outer", "second"));
+        setProperty("env.test.resolve.outer", "explicit");
+        assertEquals("explicit", Environment.getSystemPropertyOrEnvironment("env.test.resolve.outer", "third"));
     }
     @Test
     void resolvePlaceholdersNullInput() {

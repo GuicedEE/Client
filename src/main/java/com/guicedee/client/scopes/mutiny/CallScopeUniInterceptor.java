@@ -1,6 +1,8 @@
 package com.guicedee.client.scopes.mutiny;
 
 import com.google.inject.Key;
+import com.google.inject.Injector;
+import com.google.inject.Scopes;
 import com.guicedee.client.IGuiceContext;
 import com.guicedee.client.scopes.CallScopeProperties;
 import com.guicedee.client.scopes.CallScoper;
@@ -14,7 +16,8 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicReferenceFieldUpdater;
+import java.lang.ref.WeakReference;
 
 /**
  * Mutiny {@link UniInterceptor} that propagates {@link com.guicedee.client.scopes.CallScope} state.
@@ -49,22 +52,40 @@ public class CallScopeUniInterceptor
             CallScoper callScoper = existingScoper();
             if (callScoper == null) return uni;
             if (callScoper.isStartedScope()) {
-                recordTouch(callScoper, "uni-creation", captureLocation());
+                recordTouch(callScoper, "uni-creation@omitted");
             }
             Map<Key<?>, Object> snapshot = captureCallScope(callScoper);
             return new CallScopeAwareUni<>(uni, snapshot);
         } finally {
-            INTERCEPTING.remove();
+            INTERCEPTING.set(false);
         }
     }
+
+    private record ResolvedScope(WeakReference<Injector> injector, WeakReference<CallScoper> scoper) {}
+    private static volatile ResolvedScope resolvedScope;
 
     private static CallScoper existingScoper() {
         var context = IGuiceContext.contexts.get("default");
         if (context == null) return null;
         // An existing injector may resolve its scope; Uni creation must never invoke inject().
-        return context.existingInjector().map(injector -> injector.getInstance(CallScoper.class)).orElse(null);
+        Injector injector = context.existingInjector().orElse(null);
+        if (injector == null) return null;
+        ResolvedScope cached = resolvedScope;
+        if (cached != null && cached.injector().get() == injector) {
+            CallScoper scoper = cached.scoper().get();
+            if (scoper != null) return scoper;
+        }
+        CallScoper scoper = injector.getInstance(CallScoper.class);
+        // Cache only singleton bindings. Custom unscoped providers retain their normal semantics.
+        // Weak references must not retain an injector or a scoper across application restarts.
+        if (Scopes.isSingleton(injector.getBinding(CallScoper.class))) {
+            resolvedScope = new ResolvedScope(new WeakReference<>(injector), new WeakReference<>(scoper));
+        }
+        return scoper;
     }
 
+    // Retain only the Boolean guard on each thread. Removing it after every operator
+    // forces ThreadLocalMap to allocate another entry on the very next Uni.
     private static final ThreadLocal<Boolean> INTERCEPTING = ThreadLocal.withInitial(() -> false);
 
     /**
@@ -129,7 +150,7 @@ public class CallScopeUniInterceptor
                     if (!capturedValues.isEmpty()) {
                         callScoper.setValues(capturedValues);
                     }
-                    recordTouch(callScoper, "uni-bounce", captureLocation());
+                    recordTouch(callScoper, "uni-bounce@omitted");
                 }
 
                 ScopedUniSubscriber<T> scopedSubscriber = new ScopedUniSubscriber<>(subscriber,
@@ -137,7 +158,7 @@ public class CallScopeUniInterceptor
                                                                                     startedHere
                 );
                 try {
-                    recordTouch(callScoper, startedHere ? "uni-bounce" : "uni-subscribe", captureLocation());
+                    recordTouch(callScoper, startedHere ? "uni-bounce@omitted" : "uni-subscribe@omitted");
                     AbstractUni.subscribe(upstream, scopedSubscriber);
                 } catch (Throwable t) {
                     if (startedHere) {
@@ -146,7 +167,7 @@ public class CallScopeUniInterceptor
                     throw t;
                 }
             } finally {
-                INTERCEPTING.remove();
+                INTERCEPTING.set(false);
             }
         }
     }
@@ -159,13 +180,14 @@ public class CallScopeUniInterceptor
         private final CallScoper callScoper;
         private final boolean startedScope;
         private final io.vertx.core.Context subscriptionContext;
-        private final AtomicBoolean ended = new AtomicBoolean(false);
+        private final AtomicBoolean ended;
         private ScopedUniSubscription subscription;
 
         private ScopedUniSubscriber(UniSubscriber<? super T> delegate, CallScoper callScoper, boolean startedScope) {
             this.delegate = delegate;
             this.callScoper = callScoper;
             this.startedScope = startedScope;
+            this.ended = startedScope ? new AtomicBoolean(false) : null;
             this.subscriptionContext = io.vertx.core.Vertx.currentContext();
         }
 
@@ -177,7 +199,8 @@ public class CallScopeUniInterceptor
         @Override
         public void onSubscribe(UniSubscription subscription) {
             // Even caller-owned scopes need cancellation callbacks on their original context.
-            ScopedUniSubscription wrapped = new ScopedUniSubscription(subscription, this::endScope, subscriptionContext);
+            ScopedUniSubscription wrapped = new ScopedUniSubscription(subscription,
+                    startedScope ? this : null, subscriptionContext);
             this.subscription = wrapped;
             try {
                 delegate.onSubscribe(wrapped);
@@ -239,20 +262,22 @@ public class CallScopeUniInterceptor
      * Subscription wrapper that invokes a callback on cancel.
      */
     private static final class ScopedUniSubscription implements UniSubscription {
-        private record Pending(UniSubscription delegate, Runnable onCancel) {}
+        private record Pending(UniSubscription delegate, ScopedUniSubscriber<?> owner) {}
 
-        private final AtomicReference<Pending> pending;
+        private static final AtomicReferenceFieldUpdater<ScopedUniSubscription, Pending> PENDING =
+                AtomicReferenceFieldUpdater.newUpdater(ScopedUniSubscription.class, Pending.class, "pending");
+        private volatile Pending pending;
         private final io.vertx.core.Context subscriptionContext;
 
-        private ScopedUniSubscription(UniSubscription delegate, Runnable onCancel,
+        private ScopedUniSubscription(UniSubscription delegate, ScopedUniSubscriber<?> owner,
                                       io.vertx.core.Context subscriptionContext) {
-            this.pending = new AtomicReference<>(new Pending(delegate, onCancel));
+            this.pending = new Pending(delegate, owner);
             this.subscriptionContext = subscriptionContext;
         }
 
         private void complete() {
             // Downstream operators may retain this handle until their outer Uni finishes.
-            pending.set(null);
+            pending = null;
         }
 
         /**
@@ -262,7 +287,7 @@ public class CallScopeUniInterceptor
          */
         @Override
         public void request(long n) {
-            Pending current = pending.get();
+            Pending current = pending;
             if (current != null) current.delegate().request(n);
         }
 
@@ -272,13 +297,13 @@ public class CallScopeUniInterceptor
          */
         @Override
         public void cancel() {
-            Pending current = pending.getAndSet(null);
+            Pending current = PENDING.getAndSet(this, null);
             if (current == null) return;
             Runnable cancellation = () -> {
                 try {
                     current.delegate().cancel();
                 } finally {
-                    current.onCancel().run();
+                    if (current.owner() != null) current.owner().endScope();
                 }
             };
             // Cleanup may read context-local security state or close a reactive session.
@@ -308,13 +333,12 @@ public class CallScopeUniInterceptor
      * Records a touch into {@link CallScopeProperties} when available.
      *
      * @param callScoper the scoper containing the properties
-     * @param reason     the reason identifier
-     * @param location   the origin marker
+     * @param marker     the shared diagnostic marker
      */
-    private static void recordTouch(CallScoper callScoper, String reason, String location) {
+    private static void recordTouch(CallScoper callScoper, String marker) {
         CallScopeProperties properties = getCallScopeProperties(callScoper);
         if (properties != null) {
-            properties.getTouches().add(reason + "@" + location);
+            properties.getTouches().add(marker);
         }
     }
 
@@ -336,13 +360,4 @@ public class CallScopeUniInterceptor
         return null;
     }
 
-    /**
-     * Captures a lightweight diagnostic location marker.
-     *
-     * @return a constant location marker
-     */
-    private static String captureLocation() {
-        // Always return something simple to avoid StackWalker overhead and depth issues
-        return "omitted";
-    }
 }

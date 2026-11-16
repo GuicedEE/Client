@@ -1,5 +1,7 @@
 package com.guicedee.client;
 
+import com.guicedee.client.annotations.EnvironmentProperty;
+import com.guicedee.client.annotations.GuiceOptions;
 import lombok.extern.log4j.Log4j2;
 
 import java.io.BufferedReader;
@@ -9,6 +11,8 @@ import java.nio.file.Path;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Locale;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -20,6 +24,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *     <li>OS environment variables</li>
  *     <li>{@code .env.local} file (local overrides, typically git-ignored)</li>
  *     <li>{@code .env} file (shared defaults, may be committed)</li>
+ *     <li>Registered application annotation defaults</li>
  *     <li>Provided default value</li>
  * </ol>
  */
@@ -32,6 +37,36 @@ public class Environment {
     private static volatile Map<String, String> dotEnvLocalEntries = Collections.emptyMap();
     /** Whether dot-env files have been loaded. */
     private static final AtomicBoolean dotEnvLoaded = new AtomicBoolean(false);
+    /** Application annotation defaults, registered before any bootstrap settings are read. */
+    private static volatile Map<String, String> applicationDefaults = Collections.emptyMap();
+
+    /**
+     * Registers bootstrap and application-specific annotation defaults without resolving or
+     * promoting them to system properties. Call before creating the Guice context.
+     * Class declarations override package declarations; external configuration takes precedence.
+     */
+    public static void configureApplication(Class<?> applicationClass) {
+        Objects.requireNonNull(applicationClass, "applicationClass");
+        Map<String, String> defaults = new LinkedHashMap<>();
+        collectApplicationDefaults(applicationClass.getPackage(), defaults);
+        collectApplicationDefaults(applicationClass, defaults);
+        applicationDefaults = Map.copyOf(defaults);
+    }
+
+    private static void collectApplicationDefaults(java.lang.reflect.AnnotatedElement element,
+                                                   Map<String, String> defaults) {
+        GuiceOptions options = element.getDeclaredAnnotation(GuiceOptions.class);
+        if (options != null) {
+            defaults.put("GUICEDEE_DISCOVERY_MODE", options.discoveryMode().name().toLowerCase(Locale.ROOT));
+            defaults.put("GUICEDEE_LOG_LEVEL", options.logLevel());
+        }
+        for (EnvironmentProperty property : element.getDeclaredAnnotationsByType(EnvironmentProperty.class)) {
+            if (property.name().isBlank()) {
+                throw new IllegalArgumentException("EnvironmentProperty name must not be blank");
+            }
+            defaults.put(property.name(), property.value());
+        }
+    }
 
     /**
      * Utility class — not instantiable.
@@ -41,7 +76,7 @@ public class Environment {
 
     /**
      * Resolves a property from system properties, environment variables, {@code .env.local}/{@code .env}
-     * files, or the provided default.
+     * files, application annotation defaults, or the provided default.
      * <p>
      * This is a thin alias over {@link #getSystemPropertyOrEnvironment(String, String)} so that legacy
      * callers automatically benefit from dot-env file resolution. The resolution order is:
@@ -49,9 +84,10 @@ public class Environment {
      *     <li>System property ({@code -Dkey=value})</li>
      *     <li>OS environment variable (exact, then {@code UPPER_SNAKE} variant)</li>
      *     <li>{@code .env.local} then {@code .env}</li>
-     *     <li>Placeholder-resolved default value</li>
+     *     <li>Application annotation default or caller default, with placeholders or bare names resolved</li>
      * </ol>
-     * The resolved value is persisted as a system property for fast subsequent lookups.
+     * Lookups never promote defaults or file values to system properties. Each caller's
+     * fallback remains independent, and external overrides retain their source priority.
      *
      * @param key          the system property or environment variable name
      * @param defaultValue the value to use when no source is set
@@ -65,74 +101,78 @@ public class Environment {
      * Returns an environment or system defined property with a default value.
      * <p>
      * System defined properties (-Dxxx=xxx) override environment variables.
+     * If the named option is absent, the fallback can be a bare configuration name or
+     * contain explicit placeholders. Missing bare names remain literal. Explicit
+     * external option values are never interpreted as bare references.
      *
      * @param name         the name of the variable
      * @param defaultValue the default value to always return
      * @return the required value from the environment or system properties
      */
     public static String getSystemPropertyOrEnvironment(String name, String defaultValue) {
-        ensureDotEnvLoaded();
+        String value = getConfiguredValue(name);
+        return value != null ? value : resolveAnnotationValue(defaultValue != null ? defaultValue : "");
+    }
 
-        if (System.getProperty(name) != null) {
-            return System.getProperty(name);
-        }
-        if (System.getenv(name) != null) {
-            try {
-                System.setProperty(name, System.getenv(name));
-                return System.getProperty(name);
-            } catch (Exception T) {
-                log.debug("⚠️ Couldn't set system property value from environment - Name: '{}'", name, T);
-                return System.getenv(name);
-            }
-        }
-        String envName = name.toUpperCase().replace('.', '_').replace('-', '_');
-        if (System.getenv(envName) != null) {
-            try {
-                System.setProperty(name, System.getenv(envName));
-                return System.getProperty(name);
-            } catch (Exception T) {
-                log.debug("⚠️ Couldn't set system property value from environment - Name: '{}', EnvName: '{}'",
-                        name, envName, T);
-                return System.getenv(envName);
-            }
-        }
+    /**
+     * Finds an explicitly configured value, returning {@code null} only when absent.
+     * Useful when the caller already has a resolved fallback which must remain a value.
+     * Empty configured values are retained; application annotation defaults are resolved.
+     */
+    public static String getSystemPropertyOrEnvironment(String name) {
+        return getConfiguredValue(name);
+    }
 
-        // Check .env.local (higher priority than .env)
-        String dotEnvLocalValue = getDotEnvValue(name, dotEnvLocalEntries);
-        if (dotEnvLocalValue != null) {
-            log.debug("📄 Resolved from .env.local - Name: '{}'", name);
-            try {
-                System.setProperty(name, dotEnvLocalValue);
-                return System.getProperty(name);
-            } catch (Exception T) {
-                return dotEnvLocalValue;
-            }
+    /**
+     * Resolves the first configured key, checking every source for each key in order.
+     * Used for scoped settings (for example per-event before global). Empty values are
+     * explicit values; an absent key advances to the next key. No defaults are cached.
+     */
+    public static String getSystemPropertyOrEnvironment(java.util.List<String> names, String defaultValue) {
+        for (String name : names) {
+            String value = getConfiguredValue(name);
+            if (value != null) return value;
         }
+        return resolveAnnotationValue(defaultValue != null ? defaultValue : "");
+    }
 
-        // Check .env
-        String dotEnvValue = getDotEnvValue(name, dotEnvEntries);
-        if (dotEnvValue != null) {
-            log.debug("📄 Resolved from .env - Name: '{}'", name);
-            try {
-                System.setProperty(name, dotEnvValue);
-                return System.getProperty(name);
-            } catch (Exception T) {
-                return dotEnvValue;
-            }
-        }
+    /**
+     * Resolves an array-valued annotation fallback entry by entry before joining it.
+     * A configured primary key wins as a complete value, including an empty string.
+     */
+    public static String getSystemPropertyOrEnvironment(String name, String delimiter, String... defaultValues) {
+        return getSystemPropertyOrEnvironment(java.util.List.of(name), delimiter, defaultValues);
+    }
 
-        if (defaultValue == null) {
-            return "";
+    /** Resolves scoped array overrides before resolving individual annotation entries. */
+    public static String getSystemPropertyOrEnvironment(java.util.List<String> names, String delimiter, String... defaultValues) {
+        for (String name : names) {
+            String value = getConfiguredValue(name);
+            if (value != null) return value;
         }
-        String resolvedDefault = resolvePlaceholders(defaultValue);
-        log.trace("📋 Using default value for property - Name: '{}'", name);
-        try {
-            System.setProperty(name, resolvedDefault);
-            return System.getProperty(name);
-        } catch (Exception T) {
-            log.debug("⚠️ Couldn't set system property to default value - Name: '{}'", name, T);
-            return resolvedDefault;
-        }
+        return java.util.Arrays.stream(defaultValues).map(Environment::resolveAnnotationValue)
+                .collect(java.util.stream.Collectors.joining(delimiter));
+    }
+
+    /**
+     * Resolves annotation text containing either explicit placeholders or a bare property name.
+     * For bare text, looks up the whole value using the normal source order; if absent, keeps
+     * the literal. The referenced value may contain placeholders, but is not repeatedly
+     * interpreted as another bare key. Explicit placeholder results also remain values.
+     * Use the named lookup methods when an option has its own override key: that key wins.
+     */
+    public static String resolveAnnotationValue(String value) {
+        if (value == null || value.isBlank() || value.contains("${")) return resolvePlaceholders(value);
+        String referenced = getRawSystemPropertyOrEnvironment(value);
+        return resolvePlaceholders(referenced != null ? referenced : value);
+    }
+
+    /** Distinguishes explicit configuration from annotation defaults, including empty values. */
+    private static String getConfiguredValue(String name) {
+        String value = getExternalSystemPropertyOrEnvironment(name);
+        if (value != null) return resolvePlaceholders(value);
+        String annotated = getDotEnvValue(name, applicationDefaults);
+        return annotated != null ? resolveAnnotationValue(annotated) : null;
     }
 
     /**
@@ -223,6 +263,11 @@ public class Environment {
     }
 
     private static String getRawSystemPropertyOrEnvironment(String name) {
+        String value = getExternalSystemPropertyOrEnvironment(name);
+        return value != null ? value : getDotEnvValue(name, applicationDefaults);
+    }
+
+    private static String getExternalSystemPropertyOrEnvironment(String name) {
         ensureDotEnvLoaded();
 
         if (System.getProperty(name) != null) {
@@ -231,7 +276,7 @@ public class Environment {
         if (System.getenv(name) != null) {
             return System.getenv(name);
         }
-        String envName = name.toUpperCase().replace('.', '_').replace('-', '_');
+        String envName = name.toUpperCase(Locale.ROOT).replace('.', '_').replace('-', '_');
         if (System.getenv(envName) != null) {
             return System.getenv(envName);
         }
@@ -258,7 +303,7 @@ public class Environment {
             return value;
         }
         // Try uppercase/underscored variant
-        String envName = name.toUpperCase().replace('.', '_').replace('-', '_');
+        String envName = name.toUpperCase(Locale.ROOT).replace('.', '_').replace('-', '_');
         return entries.get(envName);
     }
 
@@ -268,63 +313,37 @@ public class Environment {
      * may differ from the module directory).
      * Thread-safe — files are loaded at most once.
      */
-    private static void ensureDotEnvLoaded() {
-        if (dotEnvLoaded.get()) {
-            return;
+    private static synchronized void ensureDotEnvLoaded() {
+        if (dotEnvLoaded.get()) return;
+        Path cwd = Path.of(System.getProperty("user.dir", ".")).toAbsolutePath().normalize();
+        Map<String, String> shared = loadNearestDotEnv(cwd, ".env");
+        Map<String, String> local = loadNearestDotEnv(cwd, ".env.local");
+        dotEnvEntries = shared;
+        dotEnvLocalEntries = local;
+        // Publish only after both maps are available; concurrent lookups cannot see partial state.
+        dotEnvLoaded.set(true);
+        if (!shared.isEmpty() || !local.isEmpty()) {
+            log.info("Loaded dot-env files: .env={} entries, .env.local={} entries (cwd: {})",
+                    shared.size(), local.size(), cwd);
         }
-        if (dotEnvLoaded.compareAndSet(false, true)) {
-            Path cwd = Path.of(System.getProperty("user.dir", "."));
+    }
 
-            // Load from working directory
-            Map<String, String> envFile = loadDotEnvFile(cwd.resolve(".env"));
-            Map<String, String> envLocalFile = loadDotEnvFile(cwd.resolve(".env.local"));
-
-            // If not found in cwd, walk up parent directories (max 5 levels)
-            if (envFile.isEmpty() || envLocalFile.isEmpty()) {
-                Path parent = cwd.getParent();
-                int depth = 0;
-                while (parent != null && depth < 5) {
-                    if (envFile.isEmpty()) {
-                        envFile = loadDotEnvFile(parent.resolve(".env"));
-                    }
-                    if (envLocalFile.isEmpty()) {
-                        envLocalFile = loadDotEnvFile(parent.resolve(".env.local"));
-                    }
-                    if (!envFile.isEmpty() && !envLocalFile.isEmpty()) {
-                        break;
-                    }
-                    parent = parent.getParent();
-                    depth++;
-                }
-            }
-
-            // Final fallback: classpath root (supports IDE runs)
-            if (envFile.isEmpty()) {
-                try {
-                    var resource = Environment.class.getClassLoader().getResource(".env");
-                    if (resource != null && "file".equals(resource.getProtocol())) {
-                        envFile = loadDotEnvFile(Path.of(resource.toURI()));
-                    }
-                } catch (Exception ignored) {}
-            }
-            if (envLocalFile.isEmpty()) {
-                try {
-                    var resource = Environment.class.getClassLoader().getResource(".env.local");
-                    if (resource != null && "file".equals(resource.toURI().getScheme())) {
-                        envLocalFile = loadDotEnvFile(Path.of(resource.toURI()));
-                    }
-                } catch (Exception ignored) {}
-            }
-
-            dotEnvEntries = envFile;
-            dotEnvLocalEntries = envLocalFile;
-
-            int total = dotEnvEntries.size() + dotEnvLocalEntries.size();
-            if (total > 0) {
-                log.info("📄 Loaded dot-env files — .env: {} entries, .env.local: {} entries (cwd: {})",
-                        dotEnvEntries.size(), dotEnvLocalEntries.size(), cwd);
-            }
+    private static Map<String, String> loadNearestDotEnv(Path cwd, String filename) {
+        Path directory = cwd;
+        for (int depth = 0; directory != null && depth <= 5; depth++, directory = directory.getParent()) {
+            Path file = directory.resolve(filename);
+            // An explicitly empty file is still the nearest file. Do not import a parent's values.
+            if (Files.isRegularFile(file)) return loadDotEnvFile(file);
         }
+        try {
+            var resource = Environment.class.getClassLoader().getResource(filename);
+            if (resource != null && "file".equals(resource.getProtocol())) {
+                return loadDotEnvFile(Path.of(resource.toURI()));
+            }
+        } catch (Exception failure) {
+            log.debug("Cannot load classpath dot-env file {}", filename, failure);
+        }
+        return Collections.emptyMap();
     }
 
     /**
@@ -388,7 +407,7 @@ public class Environment {
     /**
      * Forces a reload of dot-env files. Useful after changing the working directory or in tests.
      */
-    public static void reloadDotEnv() {
+    public static synchronized void reloadDotEnv() {
         dotEnvLoaded.set(false);
         dotEnvEntries = Collections.emptyMap();
         dotEnvLocalEntries = Collections.emptyMap();
