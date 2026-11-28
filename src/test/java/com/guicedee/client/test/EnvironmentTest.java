@@ -1,12 +1,33 @@
 package com.guicedee.client.test;
 import com.guicedee.client.Environment;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.Set;
 import static org.junit.jupiter.api.Assertions.*;
 class EnvironmentTest {
     private final Set<String> propsToClean = new HashSet<>();
+    @TempDir Path directory;
+    private String originalDirectory;
+
+    @BeforeEach
+    void configureDotEnv() throws IOException {
+        originalDirectory = System.getProperty("user.dir");
+        Files.writeString(directory.resolve(".env"), """
+                DOTENV_TEST_FSDM_PASSWORD=secret-from-dotenv
+                DOTENV_TEST_PLAIN=plain-dotenv-value
+                DOTENV_TEST_QUOTED="quoted dotenv value"
+                """);
+        Files.writeString(directory.resolve(".env.local"), "");
+        System.setProperty("user.dir", directory.toString());
+        Environment.reloadDotEnv();
+    }
+
     private void setProperty(String key, String value) {
         propsToClean.add(key);
         System.setProperty(key, value);
@@ -17,6 +38,8 @@ class EnvironmentTest {
             System.clearProperty(key);
         }
         propsToClean.clear();
+        System.setProperty("user.dir", originalDirectory);
+        Environment.reloadDotEnv();
     }
     @Test
     void getPropertyReturnsSystemProperty() {
@@ -148,7 +171,6 @@ class EnvironmentTest {
 
     @Test
     void getPropertyResolvesFromDotEnv() {
-        // Key only exists in src/test/resources/.env, not as a system property or OS env var.
         System.clearProperty("DOTENV_TEST_FSDM_PASSWORD");
         propsToClean.add("DOTENV_TEST_FSDM_PASSWORD");
         Environment.reloadDotEnv();
