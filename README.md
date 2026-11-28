@@ -2,7 +2,7 @@
 
 [![Build](https://github.com/GuicedEE/Client/actions/workflows/build.yml/badge.svg)](https://github.com/GuicedEE/Client/actions/workflows/build.yml)
 [![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=GuicedEE_Client&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=GuicedEE_Client)
-[![Maven Central](https://img.shields.io/maven-central/v/com.guicedee/client)](https://github.com/GuicedEE/Client)
+[![Maven Central](https://img.shields.io/maven-central/v/guiced.net/client)](https://github.com/GuicedEE/Client)
 
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue)](https://www.apache.org/licenses/LICENSE-2.0)
 ![Java 25+](https://img.shields.io/badge/Java-25%2B-green)
@@ -22,7 +22,7 @@ This library is the **client SPI** — it defines the contracts that all GuicedE
 
 ```xml
 <dependency>
-    <groupId>com.guicedee</groupId>
+    <groupId>guiced.net</groupId>
     <artifactId>client</artifactId>
 </dependency>
 ```
@@ -31,7 +31,7 @@ This library is the **client SPI** — it defines the contracts that all GuicedE
 <summary>Gradle (Kotlin DSL)</summary>
 
 ```kotlin
-implementation("com.guicedee:client:2.4.1")
+implementation("guiced.net:client:2.6.0")
 ```
 </details>
 

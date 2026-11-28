@@ -98,7 +98,7 @@ public interface IGuiceContext {
                 // Class.forName fallback failed
             }
             if (out == null) {
-                throw new RuntimeException("No Guice Contexts have been registered. Please add com.guicedee:inject to the dependencies");
+                throw new RuntimeException("No Guice Contexts have been registered. Please add guiced.net:inject to the dependencies");
             }
         }
         return out;
