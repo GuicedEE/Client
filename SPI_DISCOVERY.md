@@ -52,3 +52,13 @@ Other integrations that still call raw `getScanResult()` need an adapter before 
 Framework adapters use `com.guicedee.client.utils.Discovery` for class annotations, method/field annotations, concrete implementations and repeatable class/package annotations. In scan mode it combines registered metadata with ClassGraph results; explicit package verticle metadata takes precedence over reconstructed scanner metadata.
 
 When using scanning, `IGuiceContext.registerModule(Main.class)` selects the actual application module/layer or classpath JAR/directory. Register companion roots where needed. The inject module's `SCAN_SCOPE.md` documents `GUICEDEE_SCAN_SCOPE=registered|application|all`; these settings do not turn scanning back on in SPI-only mode.
+
+### Opt-in provider failure types
+
+For a local bootstrap investigation, set `GUICEDEE_SPI_FAILURE_DIAGNOSTIC` (or the
+`guicedee.spi.failureDiagnostic` system property) to
+`service.class.Name/provider.class.Name`. Optionally append
+`;owner.class.Name#method,another.class.Name#method` to include observed origin
+labels from that exact list. The setting defaults off. The diagnostic emits only
+the matched provider and up to four throwable types before the normal logger
+formats the failure. It neither enables a provider nor changes startup behavior.

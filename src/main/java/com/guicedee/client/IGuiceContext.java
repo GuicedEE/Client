@@ -317,6 +317,7 @@ public interface IGuiceContext {
             } catch (NoClassDefFoundError e) {
                 LogManager.getLogger(IGuiceContext.class).debug("❌ Provider not found to provide instance of '{}' to Set: {}", type, e.getMessage(), e);
             } catch (Throwable T) {
+                SpiFailureDiagnostic.emit(type, provider, T);
                 LogManager.getLogger(IGuiceContext.class).error("❌ Cannot load services for '{}': {}", type, T.getMessage(), T);
             }
         }
