@@ -21,7 +21,9 @@ import org.apache.logging.log4j.core.Appender;
 
 import java.io.File;
 import java.io.Serializable;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -30,6 +32,19 @@ import java.util.Set;
 public class LogUtils
 {
     private static final Set<String> names = new HashSet<>();
+    private static final Map<String, ConsoleAppender> consoleAppenders = new HashMap<>();
+    private static ManagedConsole managedConsole;
+
+    private record ManagedConsole(ConsoleAppender stdout, ConsoleAppender stderr) {
+        boolean isAttached(Configuration config) {
+            return isAttachedConsole(config, stdout) && isAttachedConsole(config, stderr);
+        }
+    }
+
+    private static boolean isAttachedConsole(Configuration config, ConsoleAppender appender) {
+        return appender.isStarted() && config.getAppender(appender.getName()) == appender
+                && config.getRootLogger().getAppenders().get(appender.getName()) == appender;
+    }
 
     /**
      * The default plain console/file pattern.
@@ -204,82 +219,74 @@ public class LogUtils
         return s;
     }
 
-    /**
-     * Adds a ConsoleAppender that logs to System.out with a sensible default pattern.
-     * If already added in this JVM, this is a no-op.
-     */
+    /** Adds the standalone stdout appender at DEBUG when Guice has no managed console pair. */
     public static void addConsoleLogger()
     {
         addConsoleLogger(Level.DEBUG);
     }
 
-    /**
-     * Adds a ConsoleAppender that logs to System.out at the given level.
-     * If already added in this JVM, this is a no-op.
-     *
-     * @param level the minimum log level for the console appender
-     */
+    /** Adds the standalone stdout appender at the requested threshold. */
     public static void addConsoleLogger(Level level)
     {
-        String key = "console_stdout";
-        if (names.contains(key))
-            return;
-        names.add(key);
-
-        LoggerContext context = (LoggerContext) LogManager.getContext(false);
-        Configuration config = context.getConfiguration();
-
-        Layout<? extends Serializable> layout = buildLayout(false);
-
-        ConsoleAppender consoleAppender = ConsoleAppender.newBuilder()
-                .setName("ConsoleStdOut")
-                .setTarget(ConsoleAppender.Target.SYSTEM_OUT)
-                .setLayout(layout)
-                .setFollow(true)
-                .build();
-        consoleAppender.start();
-
-        config.addAppender(consoleAppender);
-        config.getRootLogger().addAppender(consoleAppender, level == null ? Level.DEBUG : level, null);
+        addStandaloneConsole("ConsoleStdOut", false, level);
     }
 
-    /**
-     * Adds a highlighted ConsoleAppender (ANSI colors) to System.out using Log4j2 %highlight pattern converter.
-     * If already added in this JVM, this is a no-op.
-     */
+    /** Adds the standalone highlighted stdout appender at DEBUG. */
     public static void addHighlightedConsoleLogger()
     {
         addHighlightedConsoleLogger(Level.DEBUG);
     }
 
-    /**
-     * Adds a highlighted ConsoleAppender (ANSI colors) to System.out at the given level.
-     * If already added in this JVM, this is a no-op.
-     *
-     * @param level the minimum log level for the highlighted console appender
-     */
+    /** Adds the standalone highlighted stdout appender at the requested threshold. */
     public static void addHighlightedConsoleLogger(Level level)
     {
-        String key = "console_stdout_highlight";
-        if (names.contains(key))
-            return;
-        names.add(key);
+        addStandaloneConsole("ConsoleStdOutHighlight", true, level);
+    }
 
+    private static synchronized void addStandaloneConsole(String name, boolean highlighted, Level level)
+    {
         LoggerContext context = (LoggerContext) LogManager.getContext(false);
         Configuration config = context.getConfiguration();
+        if ((managedConsole != null && managedConsole.isAttached(config)) || config.getAppender(name) != null)
+            return;
 
-        Layout<? extends Serializable> layout = buildLayout(true);
-
-        ConsoleAppender consoleAppender = ConsoleAppender.newBuilder()
-                .setName("ConsoleStdOutHighlight")
+        ConsoleAppender appender = ConsoleAppender.newBuilder()
+                .setName(name)
                 .setTarget(ConsoleAppender.Target.SYSTEM_OUT)
-                .setLayout(layout)
-                .setFollow(true)
+                .setLayout(buildLayout(highlighted))
+                .setFollow(highlighted)
                 .build();
-        consoleAppender.start();
+        appender.start();
+        config.addAppender(appender);
+        config.getRootLogger().addAppender(appender, level == null ? Level.DEBUG : level, null);
+        consoleAppenders.put(name, appender);
+    }
 
-        config.addAppender(consoleAppender);
-        config.getRootLogger().addAppender(consoleAppender, level == null ? Level.DEBUG : level, null);
+    /**
+     * Called by Guice once its severity-split console appenders are running. Their root
+     * threshold remains authoritative. Retire only standalone appenders created by this helper.
+     */
+    public static synchronized void registerManagedConsole(Configuration config, Appender stdout, Appender stderr)
+    {
+        if (!(stdout instanceof ConsoleAppender out) || !(stderr instanceof ConsoleAppender err)
+                || out.getTarget() != ConsoleAppender.Target.SYSTEM_OUT
+                || err.getTarget() != ConsoleAppender.Target.SYSTEM_ERR)
+            return;
+
+        ManagedConsole pair = new ManagedConsole(out, err);
+        if (!pair.isAttached(config))
+            return;
+
+        managedConsole = pair;
+        for (var entry : consoleAppenders.entrySet()) {
+            String name = entry.getKey();
+            ConsoleAppender appender = entry.getValue();
+            if (config.getRootLogger().getAppenders().get(name) == appender)
+                config.getRootLogger().removeAppender(name);
+            if (config.getAppenders().remove(name, appender))
+                appender.stop();
+        }
+        consoleAppenders.clear();
     }
 
     /**
