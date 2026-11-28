@@ -38,6 +38,40 @@ public class DiscoveryTest {
             assertFalse(initialized, "Discovery must not initialize application classes");
         } finally { restore(previous); }
     }
+    @Test void processSingletonDiscoveryHonorsExactNamedModuleAndLeavesGeneralDiscoveryAlone() {
+        String mode = System.getProperty("GUICEDEE_DISCOVERY_MODE");
+        String requested = System.getProperty("GUICEDEE_PROCESS_CONFIG_MODULE");
+        String entry = System.getProperty("jdk.module.main");
+        Module owned = Entry.class.getModule();
+        try {
+            System.setProperty("GUICEDEE_DISCOVERY_MODE", "spi");
+            System.clearProperty("GUICEDEE_PROCESS_CONFIG_MODULE");
+            assertTrue(Discovery.processConfigurationModule().isEmpty());
+            assertTrue(owned.isNamed(), "The discovery contract test uses a named boot module");
+            assertThrows(IllegalStateException.class, () -> Discovery.selectProcessConfigurationModule(Object.class.getModule()),
+                    "An unregistered module cannot become the process owner");
+            assertTrue(Discovery.processConfigurationModule().isEmpty());
+            System.setProperty("jdk.module.main", owned.getName());
+            System.setProperty("GUICEDEE_PROCESS_CONFIG_MODULE", owned.getName());
+            assertSame(owned, Discovery.processConfigurationModule().orElseThrow());
+            assertTrue(Discovery.processAnnotation(Deprecated.class, owned).isPresent());
+            assertTrue(Discovery.processAnnotation(Override.class, owned).isEmpty());
+            assertThrows(IllegalStateException.class, () -> Discovery.processAnnotation(Tag.class, owned));
+            assertTrue(Discovery.processAnnotation(Deprecated.class, Object.class.getModule()).isEmpty());
+            assertEquals(List.of("one", "two", "package"), Discovery.annotations(Tag.class).stream().map(Tag::value).toList());
+            assertFalse(initialized);
+            System.setProperty("GUICEDEE_PROCESS_CONFIG_MODULE", "java.base");
+            assertThrows(IllegalStateException.class, Discovery::processConfigurationModule);
+        } finally {
+            restore(mode);
+            restoreProperty("GUICEDEE_PROCESS_CONFIG_MODULE", requested);
+            restoreProperty("jdk.module.main", entry);
+        }
+    }
+    private static void restoreProperty(String name, String value) {
+        if (value == null) System.clearProperty(name);
+        else System.setProperty(name, value);
+    }
     @Test void defaultPreservesScanningAndInvalidModeFailsClearly() {
         String previous = System.getProperty("GUICEDEE_DISCOVERY_MODE");
         try {

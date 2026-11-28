@@ -127,6 +127,85 @@ public final class Discovery {
         if (values.size() > 1) throw new IllegalStateException("Only one " + annotation.getSimpleName() + " configuration may be defined");
         return values.stream().findFirst();
     }
+    private static volatile Module selectedProcessConfigurationModule;
+
+    /**
+     * Trusted bootstrap only, after registering exactly one actual application root.
+     * Useful for JVM source/embedded launchers without a named JDK entry module.
+     */
+    public static synchronized void selectProcessConfigurationModule(Module owner) {
+        Objects.requireNonNull(owner, "process configuration module");
+        var selected = selectedProcessConfigurationModule;
+        if (selected != null && selected != owner)
+            throw new IllegalStateException("Process configuration module is already selected");
+        requireRegisteredProcessRoot(owner);
+        selectedProcessConfigurationModule = owner;
+    }
+
+    private static void requireRegisteredProcessRoot(Module owner) {
+        if (!owner.isNamed() || owner.getLayer() != ModuleLayer.boot() ||
+                !Set.copyOf(IGuiceContext.registerModuleForScanning).equals(Set.of(owner.getName())))
+            throw new IllegalStateException("Process configuration requires one explicitly registered boot-layer module");
+        String entry = System.getProperty("jdk.module.main");
+        String configured = Environment.getSystemPropertyOrEnvironment("GUICEDEE_PROCESS_CONFIG_MODULE");
+        if ((entry != null && !owner.getName().equals(entry)) ||
+                (configured != null && !owner.getName().equals(configured)))
+            throw new IllegalStateException("Process configuration module selection conflicts with the entry module or setting");
+    }
+
+    /** Explicit named Java executable configuration. Native/legacy launches are unchanged when unset. */
+    public static Optional<Module> processConfigurationModule() {
+        var selected = selectedProcessConfigurationModule;
+        if (selected != null) {
+            requireRegisteredProcessRoot(selected);
+            return Optional.of(selected);
+        }
+        String name = Environment.getSystemPropertyOrEnvironment("GUICEDEE_PROCESS_CONFIG_MODULE");
+        if (name == null) return Optional.empty();
+        if (name.isBlank() || !name.equals(System.getProperty("jdk.module.main")))
+            throw new IllegalStateException("Process configuration module must be the named JVM entry module");
+        return Optional.of(ModuleLayer.boot().findModule(name)
+                .orElseThrow(() -> new IllegalStateException("Process configuration module is not resolved")));
+    }
+
+    /** Use only metadata declared by the exact boot-layer owner, not its dependency modules. */
+    public static <A extends Annotation> Optional<A> processAnnotation(Class<A> annotation, Module owner) {
+        Objects.requireNonNull(owner, "process configuration module");
+        if (!owner.isNamed() || owner.getLayer() != ModuleLayer.boot())
+            throw new IllegalArgumentException("Process configuration requires a named boot-layer module");
+        Set<AnnotatedElement> elements = new LinkedHashSet<>();
+        registeredClasses().stream().filter(type -> type.getModule() == owner).forEach(elements::add);
+        // A Package has no module accessor. Resolve its package-info through the exact owner.
+        registeredPackages().forEach(pkg -> addProcessPackage(elements, owner, pkg.getName()));
+        if (!isSpiOnly()) {
+            var scan = IGuiceContext.instance().getScanResult();
+            Repeatable repeatable = annotation.getAnnotation(Repeatable.class);
+            Set<io.github.classgraph.ClassInfo> infos = new LinkedHashSet<>(scan.getClassesWithAnnotation(annotation));
+            if (repeatable != null) infos.addAll(scan.getClassesWithAnnotation(repeatable.value()));
+            for (var info : infos) {
+                if (info.getModuleInfo() == null || !owner.getName().equals(info.getModuleInfo().getName())) continue;
+                Class<?> type = Class.forName(owner, info.getName());
+                if (type != null) elements.add(type.getSimpleName().equals("package-info") ? type.getPackage() : type);
+            }
+            for (var pkg : scan.getPackageInfo()) {
+                if (pkg.getDirectAnnotationInfo(annotation.getName()) != null ||
+                        (repeatable != null && pkg.getDirectAnnotationInfo(repeatable.value().getName()) != null))
+                    addProcessPackage(elements, owner, pkg.getName());
+            }
+        }
+        List<A> values = new ArrayList<>();
+        for (var element : elements) values.addAll(Arrays.asList(element.getDeclaredAnnotationsByType(annotation)));
+        if (values.size() > 1)
+            throw new IllegalStateException("Only one " + annotation.getSimpleName() + " configuration may be defined in the process module");
+        return values.stream().findFirst();
+    }
+
+    private static void addProcessPackage(Set<AnnotatedElement> elements, Module owner, String name) {
+        if (!owner.getPackages().contains(name)) return;
+        Class<?> info = Class.forName(owner, name + ".package-info");
+        if (info != null) elements.add(info.getPackage());
+    }
+
     public static boolean hasRegisteredAnnotation(String name) {
         return java.util.stream.Stream.concat(registeredClasses().stream(), registeredPackages().stream())
                 .flatMap(element -> Arrays.stream(element.getAnnotations()))
