@@ -31,7 +31,7 @@ This library is the **client SPI** — it defines the contracts that all GuicedE
 <summary>Gradle (Kotlin DSL)</summary>
 
 ```kotlin
-implementation("guiced.net:client:2.6.0")
+implementation("guiced.net:client:2.7.0-SNAPSHOT")
 ```
 </details>
 
