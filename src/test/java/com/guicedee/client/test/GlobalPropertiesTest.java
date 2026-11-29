@@ -139,6 +139,3 @@ class GlobalPropertiesTest {
         assertEquals("val2", gp.<String>getProperty("key2", "prop"));
     }
 }
-
-
-

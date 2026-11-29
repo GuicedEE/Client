@@ -14,7 +14,8 @@ import java.util.concurrent.CompletableFuture;
  *
  * @param <J> the implementing type
  */
-public interface GuicedWebSocketOnRemoveFromGroup<J extends GuicedWebSocketOnRemoveFromGroup<J>>  extends IDefaultService<J> {
+public interface GuicedWebSocketOnRemoveFromGroup<J extends GuicedWebSocketOnRemoveFromGroup<J>>
+        extends IDefaultService<J> {
     /**
      * Handles group leave events.
      *

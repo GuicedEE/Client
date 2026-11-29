@@ -16,8 +16,7 @@ final class SpiFailureDiagnostic {
     private static final Pattern CLASS = Pattern.compile("[A-Za-z_$][A-Za-z0-9_$]*(?:\\.[A-Za-z_$][A-Za-z0-9_$]*)+");
     private static final Pattern METHOD = Pattern.compile("[A-Za-z_$][A-Za-z0-9_$]*|<init>|<clinit>");
 
-    private SpiFailureDiagnostic() {
-    }
+    private SpiFailureDiagnostic() {}
 
     static void emit(String loaderIdentity, ServiceLoader.Provider<?> provider, Throwable failure) {
         try {
@@ -45,8 +44,11 @@ final class SpiFailureDiagnostic {
             if (labels.length > 12) return null;
             for (String label : labels) {
                 String[] parts = label.split("#", -1);
-                if (parts.length != 2 || !classLabel(parts[0]) || parts[1].length() > 64
-                        || !METHOD.matcher(parts[1]).matches() || !origins.add(label)) return null;
+                if (parts.length != 2
+                        || !classLabel(parts[0])
+                        || parts[1].length() > 64
+                        || !METHOD.matcher(parts[1]).matches()
+                        || !origins.add(label)) return null;
             }
         }
         return new Filter(pair[0], pair[1], origins);
@@ -86,6 +88,5 @@ final class SpiFailureDiagnostic {
         return value.length() <= MAX_LABEL_LENGTH && CLASS.matcher(value).matches();
     }
 
-    private record Filter(String spi, String provider, Set<String> origins) {
-    }
+    private record Filter(String spi, String provider, Set<String> origins) {}
 }

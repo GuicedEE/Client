@@ -59,4 +59,3 @@ class CallScopeSourceTest {
         assertEquals("RabbitMQ", CallScopeSource.RabbitMQ.name());
     }
 }
-

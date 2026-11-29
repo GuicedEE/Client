@@ -98,7 +98,8 @@ class CallScoperTest {
     void noVertxContextThrowsOnEnter() {
         // No Vert.x context on the test thread
         assertNull(Vertx.currentContext());
-        var ex = assertThrows(java.lang.reflect.InvocationTargetException.class,
+        var ex = assertThrows(
+                java.lang.reflect.InvocationTargetException.class,
                 () -> invokeScopeMapSetter(new java.util.HashMap<>()));
         assertInstanceOf(IllegalStateException.class, ex.getCause());
     }
@@ -224,4 +225,3 @@ class CallScoperTest {
         });
     }
 }
-

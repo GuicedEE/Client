@@ -10,7 +10,11 @@ import java.lang.annotation.*;
 @Target({ElementType.TYPE, ElementType.PACKAGE})
 public @interface GuiceOptions {
     DiscoveryMode discoveryMode() default DiscoveryMode.SCAN;
+
     String logLevel() default "INFO";
 
-    enum DiscoveryMode { SCAN, SPI }
+    enum DiscoveryMode {
+        SCAN,
+        SPI
+    }
 }

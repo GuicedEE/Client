@@ -24,13 +24,11 @@ import java.lang.ref.WeakReference;
  * <p>
  * Captures the current call scope on Uni creation and restores it on subscription.
  */
-public class CallScopeUniInterceptor
-        implements UniInterceptor {
+public class CallScopeUniInterceptor implements UniInterceptor {
     /**
      * Creates a new call scope Uni interceptor.
      */
-    public CallScopeUniInterceptor() {
-    }
+    public CallScopeUniInterceptor() {}
 
     private static final Key<CallScopeProperties> CALL_SCOPE_PROPERTIES_KEY = Key.get(CallScopeProperties.class);
 
@@ -62,6 +60,7 @@ public class CallScopeUniInterceptor
     }
 
     private record ResolvedScope(WeakReference<Injector> injector, WeakReference<CallScoper> scoper) {}
+
     private static volatile ResolvedScope resolvedScope;
 
     private static CallScoper existingScoper() {
@@ -159,10 +158,8 @@ public class CallScopeUniInterceptor
                     recordTouch(callScoper, "uni-bounce@omitted");
                 }
 
-                ScopedUniSubscriber<T> scopedSubscriber = new ScopedUniSubscriber<>(subscriber,
-                                                                                    callScoper,
-                                                                                    startedHere
-                );
+                ScopedUniSubscriber<T> scopedSubscriber =
+                        new ScopedUniSubscriber<>(subscriber, callScoper, startedHere);
                 try {
                     recordTouch(callScoper, startedHere ? "uni-bounce@omitted" : "uni-subscribe@omitted");
                     AbstractUni.subscribe(upstream, scopedSubscriber);
@@ -205,8 +202,8 @@ public class CallScopeUniInterceptor
         @Override
         public void onSubscribe(UniSubscription subscription) {
             // Even caller-owned scopes need cancellation callbacks on their original context.
-            ScopedUniSubscription wrapped = new ScopedUniSubscription(subscription,
-                    startedScope ? this : null, subscriptionContext);
+            ScopedUniSubscription wrapped =
+                    new ScopedUniSubscription(subscription, startedScope ? this : null, subscriptionContext);
             this.subscription = wrapped;
             try {
                 delegate.onSubscribe(wrapped);
@@ -275,8 +272,8 @@ public class CallScopeUniInterceptor
         private volatile Pending pending;
         private final io.vertx.core.Context subscriptionContext;
 
-        private ScopedUniSubscription(UniSubscription delegate, ScopedUniSubscriber<?> owner,
-                                      io.vertx.core.Context subscriptionContext) {
+        private ScopedUniSubscription(
+                UniSubscription delegate, ScopedUniSubscriber<?> owner, io.vertx.core.Context subscriptionContext) {
             this.pending = new Pending(delegate, owner);
             this.subscriptionContext = subscriptionContext;
         }
@@ -365,5 +362,4 @@ public class CallScopeUniInterceptor
         }
         return null;
     }
-
 }

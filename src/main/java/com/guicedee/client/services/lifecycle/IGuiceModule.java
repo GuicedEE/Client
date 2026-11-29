@@ -12,16 +12,13 @@ import com.guicedee.client.services.IDefaultService;
  *
  * @param <J> the implementing module type
  */
-public interface IGuiceModule<J extends IGuiceModule<J>>
-		extends IDefaultService<J>, com.google.inject.Module
-{
-	/**
-	 * Indicates whether this module should be applied.
-	 *
-	 * @return true when the module is enabled
-	 */
-	default boolean enabled()
-	{
-		return true;
-	}
+public interface IGuiceModule<J extends IGuiceModule<J>> extends IDefaultService<J>, com.google.inject.Module {
+    /**
+     * Indicates whether this module should be applied.
+     *
+     * @return true when the module is enabled
+     */
+    default boolean enabled() {
+        return true;
+    }
 }

@@ -19,24 +19,32 @@ public final class Discovery {
 
     /** Scanning remains the compatibility default; applications opt into complete SPI registration. */
     public static String mode() {
-        String mode = Environment.getSystemPropertyOrEnvironment("GUICEDEE_DISCOVERY_MODE", "scan").trim().toLowerCase(Locale.ROOT);
+        String mode = Environment.getSystemPropertyOrEnvironment("GUICEDEE_DISCOVERY_MODE", "scan")
+                .trim()
+                .toLowerCase(Locale.ROOT);
         if (!mode.equals("spi") && !mode.equals("scan"))
             throw new IllegalArgumentException("GUICEDEE_DISCOVERY_MODE must be spi or scan");
         return mode;
     }
+
     public static boolean isSpiOnly() {
         return mode().equals("spi");
     }
     /** For adapters still using raw metadata; null explicitly means SPI-only. */
-    public static ScanResult scanResult() { return isSpiOnly() ? null : IGuiceContext.instance().getScanResult(); }
+    public static ScanResult scanResult() {
+        return isSpiOnly() ? null : IGuiceContext.instance().getScanResult();
+    }
 
     private static final class Registered {
         static final List<Class<?>> CLASSES;
         static final List<Package> PACKAGES;
+
         static {
-            var providers = ServiceLoader.load(IGuiceDiscovery.class).stream().map(ServiceLoader.Provider::get)
+            var providers = ServiceLoader.load(IGuiceDiscovery.class).stream()
+                    .map(ServiceLoader.Provider::get)
                     .sorted(Comparator.comparingInt((IGuiceDiscovery p) -> p.sortOrder())
-                            .thenComparing(p -> p.getClass().getName())).toList();
+                            .thenComparing(p -> p.getClass().getName()))
+                    .toList();
             Set<Class<?>> classes = new LinkedHashSet<>();
             Set<Package> packages = new LinkedHashSet<>();
             for (IGuiceDiscovery<?> provider : providers) {
@@ -48,32 +56,54 @@ public final class Discovery {
             PACKAGES = List.copyOf(packages);
         }
     }
-    public static List<Class<?>> registeredClasses() { return Registered.CLASSES; }
-    public static List<Package> registeredPackages() { return Registered.PACKAGES; }
+
+    public static List<Class<?>> registeredClasses() {
+        return Registered.CLASSES;
+    }
+
+    public static List<Package> registeredPackages() {
+        return Registered.PACKAGES;
+    }
 
     private static List<Class<?>> classes(Predicate<Class<?>> match, Function<ScanResult, ClassInfoList> scanQuery) {
         Set<Class<?>> result = new LinkedHashSet<>();
         registeredClasses().stream().filter(match).forEach(result::add);
-        if (!isSpiOnly()) for (var info : scanQuery.apply(IGuiceContext.instance().getScanResult()))
-            result.add(ClassLoading.loadClass(info));
+        if (!isSpiOnly())
+            for (var info : scanQuery.apply(IGuiceContext.instance().getScanResult()))
+                result.add(ClassLoading.loadClass(info));
         return List.copyOf(result);
     }
+
     public static List<Class<?>> annotatedClasses(Class<? extends Annotation> annotation) {
         return classes(type -> type.isAnnotationPresent(annotation), scan -> scan.getClassesWithAnnotation(annotation));
     }
+
     public static List<Class<?>> classesWithMethodAnnotation(Class<? extends Annotation> annotation) {
-        return classes(type -> Arrays.stream(type.getDeclaredMethods()).anyMatch(method -> method.isAnnotationPresent(annotation)),
+        return classes(
+                type -> Arrays.stream(type.getDeclaredMethods())
+                        .anyMatch(method -> method.isAnnotationPresent(annotation)),
                 scan -> scan.getClassesWithMethodAnnotation(annotation));
     }
+
     public static List<Class<?>> classesWithFieldAnnotation(Class<? extends Annotation> annotation) {
-        return classes(type -> Arrays.stream(type.getDeclaredFields()).anyMatch(field -> field.isAnnotationPresent(annotation)),
+        return classes(
+                type -> Arrays.stream(type.getDeclaredFields())
+                        .anyMatch(field -> field.isAnnotationPresent(annotation)),
                 scan -> scan.getAllClasses().filter(info -> info.hasDeclaredFieldAnnotation(annotation)));
     }
+
     public static List<Class<?>> implementations(Class<?> service) {
-        return classes(type -> service.isAssignableFrom(type) && type != service,
-                scan -> scan.getAllClassesImplementing(service)).stream().filter(Discovery::isConcrete).toList();
+        return classes(
+                        type -> service.isAssignableFrom(type) && type != service,
+                        scan -> scan.getAllClassesImplementing(service))
+                .stream()
+                .filter(Discovery::isConcrete)
+                .toList();
     }
-    public static boolean isConcrete(Class<?> type) { return !type.isInterface() && !Modifier.isAbstract(type.getModifiers()); }
+
+    public static boolean isConcrete(Class<?> type) {
+        return !type.isInterface() && !Modifier.isAbstract(type.getModifiers());
+    }
 
     /** Explicit metadata only, including repeatable annotations and directly registered packages. */
     public static <A extends Annotation> List<A> registeredAnnotations(Class<A> annotation) {
@@ -82,6 +112,7 @@ public final class Discovery {
         for (var pkg : registeredPackages()) result.addAll(Arrays.asList(pkg.getDeclaredAnnotationsByType(annotation)));
         return List.copyOf(result);
     }
+
     public static <A extends Annotation> Optional<A> firstRegisteredAnnotation(Class<A> annotation) {
         return registeredAnnotations(annotation).stream().findFirst();
     }
@@ -97,16 +128,23 @@ public final class Discovery {
             // ClassGraph stores package annotations separately from annotated classes.
             for (var pkg : scan.getPackageInfo()) {
                 if (pkg.getDirectAnnotationInfo(annotation.getName()) == null
-                        && (repeatable == null || pkg.getDirectAnnotationInfo(repeatable.value().getName()) == null)) continue;
+                        && (repeatable == null
+                                || pkg.getDirectAnnotationInfo(
+                                                repeatable.value().getName())
+                                        == null)) continue;
                 var info = scan.getClassInfo(pkg.getName() + ".package-info");
                 if (info != null) {
                     elements.add(ClassLoading.loadClass(info).getPackage());
                 } else if (!pkg.getClassInfo().isEmpty()) {
-                    elements.add(ClassLoading.loadClass(pkg.getClassInfo().getFirst()).getPackage());
+                    elements.add(ClassLoading.loadClass(pkg.getClassInfo().getFirst())
+                            .getPackage());
                 } else {
                     try {
-                        elements.add(Class.forName(pkg.getName() + ".package-info", false,
-                                Thread.currentThread().getContextClassLoader()).getPackage());
+                        elements.add(Class.forName(
+                                        pkg.getName() + ".package-info",
+                                        false,
+                                        Thread.currentThread().getContextClassLoader())
+                                .getPackage());
                     } catch (ClassNotFoundException failure) {
                         throw new IllegalArgumentException("Cannot load annotated package " + pkg.getName(), failure);
                     }
@@ -124,9 +162,11 @@ public final class Discovery {
     /** A global configuration has one declaring class or package, in either discovery mode. */
     public static <A extends Annotation> Optional<A> singleAnnotation(Class<A> annotation) {
         var values = annotations(annotation);
-        if (values.size() > 1) throw new IllegalStateException("Only one " + annotation.getSimpleName() + " configuration may be defined");
+        if (values.size() > 1)
+            throw new IllegalStateException("Only one " + annotation.getSimpleName() + " configuration may be defined");
         return values.stream().findFirst();
     }
+
     private static volatile Module selectedProcessConfigurationModule;
 
     /**
@@ -143,14 +183,17 @@ public final class Discovery {
     }
 
     private static void requireRegisteredProcessRoot(Module owner) {
-        if (!owner.isNamed() || owner.getLayer() != ModuleLayer.boot() ||
-                !Set.copyOf(IGuiceContext.registerModuleForScanning).equals(Set.of(owner.getName())))
-            throw new IllegalStateException("Process configuration requires one explicitly registered boot-layer module");
+        if (!owner.isNamed()
+                || owner.getLayer() != ModuleLayer.boot()
+                || !Set.copyOf(IGuiceContext.registerModuleForScanning).equals(Set.of(owner.getName())))
+            throw new IllegalStateException(
+                    "Process configuration requires one explicitly registered boot-layer module");
         String entry = System.getProperty("jdk.module.main");
         String configured = Environment.getSystemPropertyOrEnvironment("GUICEDEE_PROCESS_CONFIG_MODULE");
-        if ((entry != null && !owner.getName().equals(entry)) ||
-                (configured != null && !owner.getName().equals(configured)))
-            throw new IllegalStateException("Process configuration module selection conflicts with the entry module or setting");
+        if ((entry != null && !owner.getName().equals(entry))
+                || (configured != null && !owner.getName().equals(configured)))
+            throw new IllegalStateException(
+                    "Process configuration module selection conflicts with the entry module or setting");
     }
 
     /** Explicit named Java executable configuration. Native/legacy launches are unchanged when unset. */
@@ -164,7 +207,8 @@ public final class Discovery {
         if (name == null) return Optional.empty();
         if (name.isBlank() || !name.equals(System.getProperty("jdk.module.main")))
             throw new IllegalStateException("Process configuration module must be the named JVM entry module");
-        return Optional.of(ModuleLayer.boot().findModule(name)
+        return Optional.of(ModuleLayer.boot()
+                .findModule(name)
                 .orElseThrow(() -> new IllegalStateException("Process configuration module is not resolved")));
     }
 
@@ -183,20 +227,24 @@ public final class Discovery {
             Set<io.github.classgraph.ClassInfo> infos = new LinkedHashSet<>(scan.getClassesWithAnnotation(annotation));
             if (repeatable != null) infos.addAll(scan.getClassesWithAnnotation(repeatable.value()));
             for (var info : infos) {
-                if (info.getModuleInfo() == null || !owner.getName().equals(info.getModuleInfo().getName())) continue;
+                if (info.getModuleInfo() == null
+                        || !owner.getName().equals(info.getModuleInfo().getName())) continue;
                 Class<?> type = Class.forName(owner, info.getName());
                 if (type != null) elements.add(type.getSimpleName().equals("package-info") ? type.getPackage() : type);
             }
             for (var pkg : scan.getPackageInfo()) {
-                if (pkg.getDirectAnnotationInfo(annotation.getName()) != null ||
-                        (repeatable != null && pkg.getDirectAnnotationInfo(repeatable.value().getName()) != null))
-                    addProcessPackage(elements, owner, pkg.getName());
+                if (pkg.getDirectAnnotationInfo(annotation.getName()) != null
+                        || (repeatable != null
+                                && pkg.getDirectAnnotationInfo(
+                                                repeatable.value().getName())
+                                        != null)) addProcessPackage(elements, owner, pkg.getName());
             }
         }
         List<A> values = new ArrayList<>();
         for (var element : elements) values.addAll(Arrays.asList(element.getDeclaredAnnotationsByType(annotation)));
         if (values.size() > 1)
-            throw new IllegalStateException("Only one " + annotation.getSimpleName() + " configuration may be defined in the process module");
+            throw new IllegalStateException(
+                    "Only one " + annotation.getSimpleName() + " configuration may be defined in the process module");
         return values.stream().findFirst();
     }
 

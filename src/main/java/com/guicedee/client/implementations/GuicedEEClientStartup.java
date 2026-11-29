@@ -21,33 +21,30 @@ public class GuicedEEClientStartup implements IGuicePreStartup<GuicedEEClientSta
     /**
      * Creates a new pre-startup hook for client initialization.
      */
-    public GuicedEEClientStartup() {
-    }
+    public GuicedEEClientStartup() {}
 
     /**
-     * Configures the GuicedEE client scanning defaults and reloads Mutiny interceptors.
+     * Configures the Guiced client scanning defaults and reloads Mutiny interceptors.
      *
      * @return a completed future indicating startup success
      */
     @Override
     public List<Future<Boolean>> onStartup() {
-        log.trace("🚀 Starting GuicedEE Client initialization");
+        log.trace("🚀 Starting Guiced Client initialization");
         try {
-            log.trace("📋 Configuring GuicedEE scanning options");
-            IGuiceContext
-                    .instance()
+            log.trace("📋 Configuring Guiced scanning options");
+            IGuiceContext.instance()
                     .getConfig()
                     .setFieldScanning(true)
                     .setMethodInfo(true)
                     .setIgnoreClassVisibility(true)
                     .setIgnoreMethodVisibility(true)
                     .setIgnoreFieldVisibility(true)
-                    .setAnnotationScanning(true)
-            ;
-            log.debug("✅ GuicedEE scanning options configured successfully");
+                    .setAnnotationScanning(true);
+            log.debug("✅ Guiced scanning options configured successfully");
             log.trace("🔄 Reloading Mutiny Uni interceptors");
             Infrastructure.reloadUniInterceptors();
-            log.trace("✅ GuicedEE Client initialized successfully");
+            log.trace("✅ Guiced Client initialized successfully");
         } catch (Throwable T) {
             log.error("❌ No Guice Client Instantiation Found: {}", T.getMessage(), T);
             log.error("💥 Please add guiced-injection to the classpath to resolve this issue");

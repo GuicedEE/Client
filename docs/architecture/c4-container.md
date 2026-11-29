@@ -1,14 +1,14 @@
-## C4 — Level 2: Container Diagram (GuicedEE Inject Client)
+## C4 — Level 2: Container Diagram (Guiced Inject Client)
 
 ```mermaid
 flowchart TB
     subgraph HostApp[Host Application]
       direction TB
       Main[Main/App Bootstrap]
-      UsesClient[Depends on GuicedEE Inject Client]
+      UsesClient[Depends on Guiced Inject Client]
     end
 
-    subgraph ClientLib[GuicedEE Inject Client Library]
+    subgraph ClientLib[Guiced Inject Client Library]
       direction TB
       Startup[GuicedEEClientStartup]
       PostStartup[GuicedEEClientPostStartup]

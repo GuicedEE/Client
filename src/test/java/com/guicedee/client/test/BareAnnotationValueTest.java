@@ -13,15 +13,20 @@ import static org.junit.jupiter.api.Assertions.*;
 class BareAnnotationValueTest {
     private static final String OPTION = "ANNOTATION_BARE_OPTION";
     private static final String REFERENCE = "ANNOTATION_BARE_REFERENCE";
-    @TempDir Path directory;
+
+    @TempDir
+    Path directory;
+
     private Properties original;
 
     @EnvironmentProperty(name = OPTION, value = REFERENCE)
     @EnvironmentProperty(name = REFERENCE, value = "application-default")
     static class Application {}
+
     static class Unconfigured {}
 
-    @BeforeEach void isolate() throws Exception {
+    @BeforeEach
+    void isolate() throws Exception {
         original = (Properties) System.getProperties().clone();
         System.getProperties().keySet().removeIf(key -> key.toString().startsWith("ANNOTATION_BARE_"));
         System.setProperty("user.dir", directory.toString());
@@ -31,13 +36,15 @@ class BareAnnotationValueTest {
         Environment.reloadDotEnv();
     }
 
-    @AfterEach void restore() {
+    @AfterEach
+    void restore() {
         System.setProperties(original);
         Environment.configureApplication(Unconfigured.class);
         Environment.reloadDotEnv();
     }
 
-    @Test void bareNameUsesTheNormalSourceOrderWithoutCaching() throws Exception {
+    @Test
+    void bareNameUsesTheNormalSourceOrderWithoutCaching() throws Exception {
         assertEquals(REFERENCE, Environment.getProperty(OPTION, REFERENCE));
         Files.writeString(directory.resolve(".env"), REFERENCE + "=shared\n");
         Environment.reloadDotEnv();
@@ -50,7 +57,8 @@ class BareAnnotationValueTest {
         assertNull(System.getProperty(OPTION));
     }
 
-    @Test void processEnvironmentAndNormalizedNamesAreSupported() throws Exception {
+    @Test
+    void processEnvironmentAndNormalizedNamesAreSupported() throws Exception {
         Assumptions.assumeTrue(System.getenv("PATH") != null);
         System.clearProperty("PATH");
         Files.writeString(directory.resolve(".env.local"), "PATH=file-value\n" + REFERENCE + "=normalized\n");
@@ -61,7 +69,8 @@ class BareAnnotationValueTest {
         assertEquals("system-path", Environment.getProperty(OPTION, "PATH"));
     }
 
-    @Test void canonicalOptionWinsAcrossAllSourcesBeforeBareNameIsTried() throws Exception {
+    @Test
+    void canonicalOptionWinsAcrossAllSourcesBeforeBareNameIsTried() throws Exception {
         Files.writeString(directory.resolve(".env"), OPTION + "=normal-value\n");
         Environment.reloadDotEnv();
         System.setProperty(REFERENCE, "referenced-system-value");
@@ -72,7 +81,8 @@ class BareAnnotationValueTest {
         assertEquals("", Environment.getProperty(OPTION, REFERENCE));
     }
 
-    @Test void missingReferencesPreserveLiteralsAndEmptyReferencesStayEmpty() {
+    @Test
+    void missingReferencesPreserveLiteralsAndEmptyReferencesStayEmpty() {
         assertEquals("https://example.test/path", Environment.resolveAnnotationValue("https://example.test/path"));
         assertEquals("literal-name", Environment.resolveAnnotationValue("literal-name"));
         assertNull(Environment.resolveAnnotationValue(null));
@@ -82,7 +92,8 @@ class BareAnnotationValueTest {
         assertEquals("", Environment.getProperty(OPTION, REFERENCE));
     }
 
-    @Test void referencedValuesExpandPlaceholdersButDoNotChainBareKeys() {
+    @Test
+    void referencedValuesExpandPlaceholdersButDoNotChainBareKeys() {
         System.setProperty(REFERENCE, "${ANNOTATION_BARE_NESTED:-expanded}");
         assertEquals("expanded", Environment.getProperty(OPTION, REFERENCE));
         System.setProperty(REFERENCE, "ANNOTATION_BARE_NESTED");
@@ -93,7 +104,8 @@ class BareAnnotationValueTest {
         assertEquals(REFERENCE, Environment.getProperty(OPTION, REFERENCE));
     }
 
-    @Test void explicitPlaceholderSyntaxAndFallbacksRemainSupported() {
+    @Test
+    void explicitPlaceholderSyntaxAndFallbacksRemainSupported() {
         System.setProperty(REFERENCE, "resolved");
         assertEquals("resolved", Environment.getProperty(OPTION, "${" + REFERENCE + "}"));
         assertEquals("prefix-resolved", Environment.resolveAnnotationValue("prefix-${env." + REFERENCE + "}"));
@@ -104,7 +116,8 @@ class BareAnnotationValueTest {
         assertEquals(REFERENCE, Environment.resolveAnnotationValue("${ANNOTATION_BARE_MISSING:-" + REFERENCE + "}"));
     }
 
-    @Test void applicationDefaultsCanReferenceBareNamesBeforeAnyLookup() {
+    @Test
+    void applicationDefaultsCanReferenceBareNamesBeforeAnyLookup() {
         Environment.configureApplication(Application.class);
         assertEquals("application-default", Environment.getProperty(OPTION, "fallback"));
         System.setProperty(REFERENCE, "external-default");
@@ -113,7 +126,8 @@ class BareAnnotationValueTest {
         assertEquals("explicit-option", Environment.getProperty(OPTION, "fallback"));
     }
 
-    @Test void scopedAndGlobalKeysAreBothCheckedBeforeTheAnnotation() throws Exception {
+    @Test
+    void scopedAndGlobalKeysAreBothCheckedBeforeTheAnnotation() throws Exception {
         System.setProperty(REFERENCE, "annotation-value");
         var keys = List.of(OPTION + "_SCOPED", OPTION);
         assertEquals("annotation-value", Environment.getSystemPropertyOrEnvironment(keys, REFERENCE));
@@ -124,17 +138,20 @@ class BareAnnotationValueTest {
         assertEquals("scoped-value", Environment.getSystemPropertyOrEnvironment(keys, REFERENCE));
     }
 
-    @Test void arrayDefaultsResolveEachEntryAndExplicitOverridesRemainValues() {
+    @Test
+    void arrayDefaultsResolveEachEntryAndExplicitOverridesRemainValues() {
         System.setProperty(REFERENCE, "one,two");
-        assertEquals("one,two,literal,three", Environment.getSystemPropertyOrEnvironment(OPTION, ",",
-                new String[]{REFERENCE, "literal", "${ANNOTATION_BARE_MISSING:-three}"}));
+        assertEquals("one,two,literal,three", Environment.getSystemPropertyOrEnvironment(OPTION, ",", new String[] {
+            REFERENCE, "literal", "${ANNOTATION_BARE_MISSING:-three}"
+        }));
         System.setProperty(OPTION, REFERENCE);
-        assertEquals(REFERENCE, Environment.getSystemPropertyOrEnvironment(OPTION, ",", new String[]{REFERENCE}));
+        assertEquals(REFERENCE, Environment.getSystemPropertyOrEnvironment(OPTION, ",", new String[] {REFERENCE}));
         System.setProperty(OPTION, "");
-        assertEquals("", Environment.getSystemPropertyOrEnvironment(OPTION, ",", new String[]{REFERENCE}));
+        assertEquals("", Environment.getSystemPropertyOrEnvironment(OPTION, ",", new String[] {REFERENCE}));
     }
 
-    @Test void configuredLookupDistinguishesAbsentFromEmptyWithoutResolvingAnExternalBareName() {
+    @Test
+    void configuredLookupDistinguishesAbsentFromEmptyWithoutResolvingAnExternalBareName() {
         assertNull(Environment.getSystemPropertyOrEnvironment(OPTION));
         System.setProperty(REFERENCE, "referenced-value");
         System.setProperty(OPTION, REFERENCE);
@@ -143,13 +160,15 @@ class BareAnnotationValueTest {
         assertEquals("", Environment.getSystemPropertyOrEnvironment(OPTION));
     }
 
-    @Test void scopedArrayOverridesPrecedeEntryResolution() throws Exception {
+    @Test
+    void scopedArrayOverridesPrecedeEntryResolution() throws Exception {
         System.setProperty(REFERENCE, "one");
         var names = List.of(OPTION + "_SCOPED", OPTION);
-        assertEquals("one,two", Environment.getSystemPropertyOrEnvironment(names, ",", new String[]{REFERENCE, "two"}));
+        assertEquals(
+                "one,two", Environment.getSystemPropertyOrEnvironment(names, ",", new String[] {REFERENCE, "two"}));
         System.setProperty(OPTION, "global");
         Files.writeString(directory.resolve(".env"), OPTION + "_SCOPED=" + REFERENCE + "\n");
         Environment.reloadDotEnv();
-        assertEquals(REFERENCE, Environment.getSystemPropertyOrEnvironment(names, ",", new String[]{REFERENCE}));
+        assertEquals(REFERENCE, Environment.getSystemPropertyOrEnvironment(names, ",", new String[] {REFERENCE}));
     }
 }

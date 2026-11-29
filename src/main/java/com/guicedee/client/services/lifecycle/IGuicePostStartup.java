@@ -38,9 +38,7 @@ import java.util.concurrent.Callable;
  * @param <J> the implementing post-startup type
  * @since 15 May 2017
  */
-public interface IGuicePostStartup<J extends IGuicePostStartup<J>>
-        extends IDefaultService<J>
-{
+public interface IGuicePostStartup<J extends IGuicePostStartup<J>> extends IDefaultService<J> {
     /**
      * Executes the post-startup logic.
      *
@@ -55,11 +53,9 @@ public interface IGuicePostStartup<J extends IGuicePostStartup<J>>
      * @param grouped whether the execution should be grouped
      * @return a future for the execution result
      */
-    default Future<Boolean> executeSingle(Callable<Boolean> callable, boolean grouped)
-    {
+    default Future<Boolean> executeSingle(Callable<Boolean> callable, boolean grouped) {
         Promise<Boolean> promise = Promise.promise();
-        execute(callable, grouped)
-                .onComplete(promise::complete, promise::fail);
+        execute(callable, grouped).onComplete(promise::complete, promise::fail);
         return promise.future();
     }
 
@@ -70,14 +66,12 @@ public interface IGuicePostStartup<J extends IGuicePostStartup<J>>
      * @param grouped whether the execution should be grouped
      * @return a future for the execution result
      */
-    default Future<Boolean> execute(Callable<Boolean> callable, boolean grouped)
-    {
+    default Future<Boolean> execute(Callable<Boolean> callable, boolean grouped) {
         Promise<Boolean> promise = Promise.promise();
         var executor = getVertx().createSharedWorkerExecutor("startup.worker.pool");
-        executor.executeBlocking(callable, grouped)
-                .onComplete(((result, failure) -> {
-                    promise.complete(result, failure);
-                }));
+        executor.executeBlocking(callable, grouped).onComplete(((result, failure) -> {
+            promise.complete(result, failure);
+        }));
         return promise.future();
     }
 
@@ -87,8 +81,7 @@ public interface IGuicePostStartup<J extends IGuicePostStartup<J>>
      * @return the sort order to return
      */
     @Override
-    default Integer sortOrder()
-    {
+    default Integer sortOrder() {
         return 50;
     }
 
@@ -97,9 +90,7 @@ public interface IGuicePostStartup<J extends IGuicePostStartup<J>>
      *
      * @return the Vertx instance
      */
-    default Vertx getVertx()
-    {
+    default Vertx getVertx() {
         return IGuiceContext.get(Vertx.class);
     }
-
 }

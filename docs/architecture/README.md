@@ -1,4 +1,4 @@
-# Architecture Index — GuicedEE Inject Client
+# Architecture Index — Guiced Inject Client
 
 Diagrams (Mermaid sources)
 - C4 Level 1 — Context: ./c4-context.md

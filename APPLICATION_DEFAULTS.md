@@ -45,5 +45,5 @@ Continue to use dedicated annotations such as `@VertX`, `@MetricsOptions`,
 Include their declaring classes/packages in `IGuiceDiscovery` for SPI mode.
 
 The [module annotation audit](../website/docs/configuration/ANNOTATION_TEXT.md) records
-the same text lookup contract across GuicedEE modules, including scoped keys, arrays,
+the same text lookup contract across Guiced modules, including scoped keys, arrays,
 cloud defaults and metadata-only fields.

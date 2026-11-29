@@ -10,13 +10,11 @@ import java.util.Map;
  *
  * @param <J> the implementing scanner type
  */
-public interface IFileContentsScanner<J extends IFileContentsScanner<J>>
-		extends IDefaultService<J>
-{
-	/**
-	 * Returns a contents processor to run on match
-	 *
-	 * @return the maps of file identifiers and contents
-	 */
-	Map<String, ResourceList.ByteArrayConsumer> onMatch();
+public interface IFileContentsScanner<J extends IFileContentsScanner<J>> extends IDefaultService<J> {
+    /**
+     * Returns a contents processor to run on match
+     *
+     * @return the maps of file identifiers and contents
+     */
+    Map<String, ResourceList.ByteArrayConsumer> onMatch();
 }

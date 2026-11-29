@@ -25,7 +25,6 @@ public interface IGuiceConfig<J extends IGuiceConfig<J>> {
      * @param serviceLoadWithClassPath Should scanning with classpath instead of SPI be used?
      * @return this
      */
-    
     J setServiceLoadWithClassPath(boolean serviceLoadWithClassPath);
 
     /**
@@ -56,7 +55,6 @@ public interface IGuiceConfig<J extends IGuiceConfig<J>> {
      * @param annotationScanning if the field annotation scanning
      * @return the field annotation scanning
      */
-    
     J setAnnotationScanning(boolean annotationScanning);
 
     /**
@@ -72,8 +70,6 @@ public interface IGuiceConfig<J extends IGuiceConfig<J>> {
      * @param methodInfo if method information should be collected
      * @return always this
      */
-    
-    
     J setMethodInfo(boolean methodInfo);
 
     /**
@@ -89,8 +85,6 @@ public interface IGuiceConfig<J extends IGuiceConfig<J>> {
      * @param ignoreFieldVisibility if the field should be visible
      * @return always this
      */
-    
-    
     J setIgnoreFieldVisibility(boolean ignoreFieldVisibility);
 
     /**
@@ -106,8 +100,6 @@ public interface IGuiceConfig<J extends IGuiceConfig<J>> {
      * @param ignoreMethodVisibility the ignore method
      * @return always This
      */
-    
-    
     J setIgnoreMethodVisibility(boolean ignoreMethodVisibility);
 
     /**
@@ -127,8 +119,6 @@ public interface IGuiceConfig<J extends IGuiceConfig<J>> {
      * @param includePackages if packages should be white listed
      * @return Always this
      */
-    
-    
     J setIncludePackages(boolean includePackages);
 
     /**
@@ -144,8 +134,6 @@ public interface IGuiceConfig<J extends IGuiceConfig<J>> {
      * @param fieldInfo if field info should be scanned
      * @return always this object
      */
-    
-    
     J setFieldInfo(boolean fieldInfo);
 
     /**
@@ -165,8 +153,6 @@ public interface IGuiceConfig<J extends IGuiceConfig<J>> {
      * @param verbose the verbose of this GuiceConfig object.
      * @return J
      */
-    
-    
     J setVerbose(boolean verbose);
 
     /**
@@ -186,8 +172,6 @@ public interface IGuiceConfig<J extends IGuiceConfig<J>> {
      * @param classpathScanning the classpathScanning of this GuiceConfig object.
      * @return J
      */
-    
-    
     J setClasspathScanning(boolean classpathScanning);
 
     /**
@@ -203,8 +187,6 @@ public interface IGuiceConfig<J extends IGuiceConfig<J>> {
      * @param excludeModulesAndJars to exclude them
      * @return J
      */
-    
-    
     J setExcludeModulesAndJars(boolean excludeModulesAndJars);
 
     /**
@@ -220,8 +202,6 @@ public interface IGuiceConfig<J extends IGuiceConfig<J>> {
      * @param excludePaths If the default paths must be automatically excluded
      * @return J
      */
-    
-    
     J setExcludePaths(boolean excludePaths);
 
     /**
@@ -250,7 +230,6 @@ public interface IGuiceConfig<J extends IGuiceConfig<J>> {
      */
     boolean isIgnoreClassVisibility();
 
-    
     /**
      * Sets whether class visibility should be ignored during scanning.
      *

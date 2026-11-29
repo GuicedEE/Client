@@ -10,7 +10,11 @@ import java.util.List;
  */
 public interface IGuiceDiscovery<J extends IGuiceDiscovery<J>> extends IDefaultService<J> {
     /** Classes containing annotations, handlers or other discovery metadata. */
-    default Collection<Class<?>> classes() { return List.of(); }
+    default Collection<Class<?>> classes() {
+        return List.of();
+    }
     /** Packages containing package-info annotations; class packages are also included. */
-    default Collection<Package> packages() { return List.of(); }
+    default Collection<Package> packages() {
+        return List.of();
+    }
 }

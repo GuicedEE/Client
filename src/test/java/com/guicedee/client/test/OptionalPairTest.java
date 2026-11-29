@@ -87,9 +87,8 @@ class OptionalPairTest {
 
     @Test
     void chainingSetters() {
-        OptionalPair<String, String> pair = new OptionalPair<String, String>()
-                .setKey("k")
-                .setValue("v");
+        OptionalPair<String, String> pair =
+                new OptionalPair<String, String>().setKey("k").setValue("v");
         assertEquals("k", pair.getKey());
         assertEquals("v", pair.getValue());
     }
@@ -119,4 +118,3 @@ class OptionalPairTest {
         assertFalse(notEmpty.isEmpty());
     }
 }
-

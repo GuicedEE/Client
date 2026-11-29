@@ -10,15 +10,11 @@ import java.util.Set;
  * @param <J> the implementing exclusions type
  */
 @FunctionalInterface
-public interface IGuiceScanJarExclusions<J extends IGuiceScanJarExclusions<J>>
-		extends IDefaultService<J>
-{
-	/**
-	 * Returns the jar names to exclude from scanning.
-	 *
-	 * @return the excluded jar names
-	 */
-	Set<String> excludeJars();
-
-
+public interface IGuiceScanJarExclusions<J extends IGuiceScanJarExclusions<J>> extends IDefaultService<J> {
+    /**
+     * Returns the jar names to exclude from scanning.
+     *
+     * @return the excluded jar names
+     */
+    Set<String> excludeJars();
 }

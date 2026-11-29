@@ -3,8 +3,7 @@ package com.guicedee.client.scopes;
 /**
  * Enumerates known sources that may enter a {@link CallScope}.
  */
-public enum CallScopeSource
-{
+public enum CallScopeSource {
     /** Unspecified or unknown source. */
     Unknown,
     /** HTTP request entry. */

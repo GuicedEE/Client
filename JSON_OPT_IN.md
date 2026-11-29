@@ -1,8 +1,8 @@
 # Optional JSON representation
 
-GuicedEE client, inject, Vert.x integration and web do not pull in Jackson or `json-representation` at runtime. Core exposes the library-neutral `com.guicedee.client.services.IJsonCodec` SPI. The JSON representation library owns Jackson, mapper bindings, serialization metadata and the Vert.x JSON codec.
+Guiced client, inject, Vert.x integration and web do not pull in Jackson or `json-representation` at runtime. Core exposes the library-neutral `com.guicedee.client.services.IJsonCodec` SPI. The JSON representation library owns Jackson, mapper bindings, serialization metadata and the Vert.x JSON codec.
 
-Add the library to opt in (version managed by the GuicedEE BOM):
+Add the library to opt in (version managed by the Guiced BOM):
 
 ```xml
 <dependency>

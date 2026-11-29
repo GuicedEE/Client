@@ -15,14 +15,13 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ClassLoadingTest {
     private static int initializations;
+
     @TempDir
     Path classpath;
 
-    public interface Service {
-    }
+    public interface Service {}
 
-    public static class Base implements Service {
-    }
+    public static class Base implements Service {}
 
     public static class Implementation extends Base {
         static {
@@ -32,9 +31,12 @@ class ClassLoadingTest {
 
     private ScanResult scanFixtures() {
         return new ClassGraph()
-                .enableClasspathEntries(getClass().getProtectionDomain().getCodeSource().getLocation())
-                .enableClassInfo().ignoreClassVisibility()
-                .acceptPackages(getClass().getPackageName()).scan();
+                .enableClasspathEntries(
+                        getClass().getProtectionDomain().getCodeSource().getLocation())
+                .enableClassInfo()
+                .ignoreClassVisibility()
+                .acceptPackages(getClass().getPackageName())
+                .scan();
     }
 
     @Test
@@ -43,7 +45,8 @@ class ClassLoadingTest {
             var classes = scan.getAllClassesImplementing(Service.class);
             assertTrue(classes.getNames().contains(Implementation.class.getName()));
             assertTrue(scan.getAllSubclasses(Base.class).getNames().contains(Implementation.class.getName()));
-            assertEquals(Implementation.class, ClassLoading.loadClass(scan.getClassInfo(Implementation.class.getName())));
+            assertEquals(
+                    Implementation.class, ClassLoading.loadClass(scan.getClassInfo(Implementation.class.getName())));
             assertEquals(0, initializations);
             assertTrue(ClassLoading.loadClasses(classes, Service.class).contains(Implementation.class));
             assertThrows(UnsupportedOperationException.class, classes::clear);
@@ -61,8 +64,12 @@ class ClassLoadingTest {
                 Files.copy(input, target);
             }
         }
-        try (var scan = new ClassGraph().enableClasspathEntries(classpath).enableClassInfo().scan();
-             var loader = new URLClassLoader(new java.net.URL[] { classpath.toUri().toURL() }, null)) {
+        try (var scan = new ClassGraph()
+                        .enableClasspathEntries(classpath)
+                        .enableClassInfo()
+                        .scan();
+                var loader =
+                        new URLClassLoader(new java.net.URL[] {classpath.toUri().toURL()}, null)) {
             var metadata = scan.getClassInfo(Base.class.getName());
             assertSame(loader, ClassLoading.loadClass(metadata, loader).getClassLoader());
             ClassLoader previous = Thread.currentThread().getContextClassLoader();
@@ -77,8 +84,12 @@ class ClassLoadingTest {
 
     @Test
     void resolvesBootLayerModules() {
-        try (var scan = new ClassGraph().enableSystemModules().acceptModules("java.base")
-                .enableClassInfo().acceptClasses(String.class.getName()).scan()) {
+        try (var scan = new ClassGraph()
+                .enableSystemModules()
+                .acceptModules("java.base")
+                .enableClassInfo()
+                .acceptClasses(String.class.getName())
+                .scan()) {
             assertSame(String.class, ClassLoading.loadClass(scan.getClassInfo(String.class.getName())));
         }
     }
@@ -95,8 +106,8 @@ class ClassLoadingTest {
                     throw new NoClassDefFoundError("optional/dependency");
                 }
             };
-            var failure = assertThrows(IllegalArgumentException.class,
-                    () -> ClassLoading.loadClass(metadata, missingDependency));
+            var failure = assertThrows(
+                    IllegalArgumentException.class, () -> ClassLoading.loadClass(metadata, missingDependency));
             assertInstanceOf(NoClassDefFoundError.class, failure.getCause());
         }
     }

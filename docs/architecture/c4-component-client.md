@@ -2,7 +2,7 @@
 
 ```mermaid
 flowchart TB
-  subgraph ClientLib[GuicedEE Inject Client]
+  subgraph ClientLib[Guiced Inject Client]
     direction TB
     Startup[Component: GuicedEEClientStartup\n- configures scanning\n- returns Future<Boolean>]
     PostStartup[Component: GuicedEEClientPostStartup\n- finalize init]

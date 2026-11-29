@@ -15,19 +15,18 @@ import com.guicedee.client.services.IServiceEnablement;
  */
 @SuppressWarnings("unused")
 public interface IWebSocketAuthDataProvider<J extends IWebSocketAuthDataProvider<J>>
-		extends IDefaultService<J>, IServiceEnablement<J>
-{
-	/**
-	 * Returns JavaScript that populates authentication data.
-	 *
-	 * @return the JavaScript snippet
-	 */
-	StringBuilder getJavascriptToPopulate();
+        extends IDefaultService<J>, IServiceEnablement<J> {
+    /**
+     * Returns JavaScript that populates authentication data.
+     *
+     * @return the JavaScript snippet
+     */
+    StringBuilder getJavascriptToPopulate();
 
-	/**
-	 * Returns the provider name.
-	 *
-	 * @return the provider name
-	 */
-	String name();
+    /**
+     * Returns the provider name.
+     *
+     * @return the provider name
+     */
+    String name();
 }

@@ -45,7 +45,8 @@ class CallScopeListenersTest {
                         binder.bind(Exit.class).toProvider(Exit::new);
                     });
                     IGuiceContext.contexts.put("default", (IGuiceContext) Proxy.newProxyInstance(
-                            IGuiceContext.class.getClassLoader(), new Class<?>[]{IGuiceContext.class},
+                            IGuiceContext.class.getClassLoader(),
+                            new Class<?>[] {IGuiceContext.class},
                             (proxy, method, args) -> {
                                 if (method.getName().equals("inject")) return injector;
                                 throw new AssertionError("Unexpected context lookup: " + method.getName());
@@ -62,7 +63,9 @@ class CallScopeListenersTest {
                     assertEquals(2, Exit.calls.get());
                     assertFalse(scoper.isStartedScope());
                     result.complete(null);
-                } catch (Throwable failure) { result.completeExceptionally(failure); }
+                } catch (Throwable failure) {
+                    result.completeExceptionally(failure);
+                }
             });
             result.get(5, TimeUnit.SECONDS);
         } finally {
@@ -77,14 +80,28 @@ class CallScopeListenersTest {
     public static class Enter implements IOnCallScopeEnter<Enter> {
         static final AtomicInteger instances = new AtomicInteger();
         static final AtomicInteger calls = new AtomicInteger();
-        public Enter() { instances.incrementAndGet(); }
-        @Override public void onScopeEnter(Scope scope) { calls.incrementAndGet(); }
+
+        public Enter() {
+            instances.incrementAndGet();
+        }
+
+        @Override
+        public void onScopeEnter(Scope scope) {
+            calls.incrementAndGet();
+        }
     }
 
     public static class Exit implements IOnCallScopeExit<Exit> {
         static final AtomicInteger instances = new AtomicInteger();
         static final AtomicInteger calls = new AtomicInteger();
-        public Exit() { instances.incrementAndGet(); }
-        @Override public void onScopeExit() { calls.incrementAndGet(); }
+
+        public Exit() {
+            instances.incrementAndGet();
+        }
+
+        @Override
+        public void onScopeExit() {
+            calls.incrementAndGet();
+        }
     }
 }

@@ -99,8 +99,7 @@ class CallScopePropertiesTest {
 
     @Test
     void chainingSetters() {
-        CallScopeProperties props = new CallScopeProperties()
-                .setSource(CallScopeSource.WebSocket);
+        CallScopeProperties props = new CallScopeProperties().setSource(CallScopeSource.WebSocket);
         assertEquals(CallScopeSource.WebSocket, props.getSource());
     }
 
@@ -111,6 +110,3 @@ class CallScopePropertiesTest {
         assertInstanceOf(java.io.Serializable.class, props);
     }
 }
-
-
-

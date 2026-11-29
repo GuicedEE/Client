@@ -1,9 +1,9 @@
-## C4 — Level 1: System Context (GuicedEE Inject Client)
+## C4 — Level 1: System Context (Guiced Inject Client)
 
 ```mermaid
 flowchart LR
-    user[Developer/Host Application] -->|uses| client[GuicedEE Inject Client Library]
-    client -->|integrates| guicedee[GuicedEE Core]
+    user[Developer/Host Application] -->|uses| client[Guiced Inject Client Library]
+    client -->|integrates| guicedee[Guiced Core]
     client -->|async primitives| vertx[Vert.x 5]
     client -->|logging| log4j[Log4j 2]
     client -->|reflection scanning| classgraph[ClassGraph]

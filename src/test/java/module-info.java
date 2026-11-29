@@ -1,6 +1,9 @@
 module com.guicedee.inject.client.test {
-    provides com.guicedee.client.services.IGuiceDiscovery with com.guicedee.client.test.DiscoveryTest.Index;
+    provides com.guicedee.client.services.IGuiceDiscovery with
+            com.guicedee.client.test.DiscoveryTest.Index;
+
     uses com.guicedee.client.test.SpiFailureDiagnosticTest.TestService;
+
     provides com.guicedee.client.test.SpiFailureDiagnosticTest.TestService with
             com.guicedee.client.test.SpiFailureDiagnosticTest.FailedProvider,
             com.guicedee.client.test.SpiFailureDiagnosticTest.OtherProvider,
@@ -15,5 +18,6 @@ module com.guicedee.inject.client.test {
     requires io.vertx.core;
     requires io.smallrye.mutiny;
 
-    opens com.guicedee.client.test to org.junit.platform.commons;
+    opens com.guicedee.client.test to
+            org.junit.platform.commons;
 }

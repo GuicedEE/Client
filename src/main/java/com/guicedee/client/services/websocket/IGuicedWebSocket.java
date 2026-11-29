@@ -6,14 +6,13 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Contract for broadcasting messages and managing groups for GuicedEE WebSocket support.
+ * Contract for broadcasting messages and managing groups for Guiced WebSocket support.
  */
-public interface IGuicedWebSocket
-{
+public interface IGuicedWebSocket {
     /**
      * Global registry of message listeners keyed by message name.
      */
-    Map<String, IWebSocketMessageReceiver<?,?>> messageListeners = new ConcurrentHashMap<>();
+    Map<String, IWebSocketMessageReceiver<?, ?>> messageListeners = new ConcurrentHashMap<>();
 
     /**
      * Default group name that represents all listeners.
@@ -60,21 +59,17 @@ public interface IGuicedWebSocket
      */
     void broadcastMessageSync(String groupName, String message) throws Exception;
 
-
-
     /**
      * Registers a receiver for all of its supported message names.
      *
      * @param receiver the receiver instance
      */
-    static void addWebSocketMessageReceiver(IWebSocketMessageReceiver<?,?> receiver)
-    {
-        synchronized ("Websocket"){
-        for (String messageName : receiver.messageNames())
-        {
-            addReceiver(receiver, messageName);
+    static void addWebSocketMessageReceiver(IWebSocketMessageReceiver<?, ?> receiver) {
+        synchronized ("Websocket") {
+            for (String messageName : receiver.messageNames()) {
+                addReceiver(receiver, messageName);
+            }
         }
-    }
     }
 
     /**
@@ -83,10 +78,8 @@ public interface IGuicedWebSocket
      * @param name the message name
      * @return true if a receiver is registered
      */
-    static boolean isWebSocketReceiverRegistered(String name)
-    {
-        return messageListeners
-                .containsKey(name);
+    static boolean isWebSocketReceiverRegistered(String name) {
+        return messageListeners.containsKey(name);
     }
 
     /**
@@ -100,24 +93,20 @@ public interface IGuicedWebSocket
      * @param messageReceiver the receiver instance
      * @param action the action name to register
      */
-    static void addReceiver(IWebSocketMessageReceiver<?,?> messageReceiver, String action)
-    {
-        if (messageListeners
-                .isEmpty() && !loadingReceivers.get())
-        {
+    static void addReceiver(IWebSocketMessageReceiver<?, ?> messageReceiver, String action) {
+        if (messageListeners.isEmpty() && !loadingReceivers.get()) {
             loadingReceivers.set(true);
             try {
                 // Ensure the actual instance is tracked for subsequent loads
                 IGuiceContext.loaderToSet(ServiceLoader.load(IWebSocketMessageReceiver.class))
-                             .add(messageReceiver);
+                        .add(messageReceiver);
                 loadWebSocketReceivers();
             } finally {
                 loadingReceivers.set(false);
             }
         }
         // Register the actual instance so any configured properties are preserved
-        messageListeners
-                .put(action, messageReceiver);
+        messageListeners.put(action, messageReceiver);
     }
 
     /**
@@ -125,11 +114,8 @@ public interface IGuicedWebSocket
      *
      * @return the message listener map
      */
-    static Map<String, IWebSocketMessageReceiver<?,?>> getMessagesListeners()
-    {
-        if (messageListeners
-                .isEmpty() && !loadingReceivers.get())
-        {
+    static Map<String, IWebSocketMessageReceiver<?, ?>> getMessagesListeners() {
+        if (messageListeners.isEmpty() && !loadingReceivers.get()) {
             loadWebSocketReceivers();
         }
         return messageListeners;
@@ -138,15 +124,12 @@ public interface IGuicedWebSocket
     /**
      * Loads message receivers using {@link ServiceLoader} and registers them.
      */
-    static void loadWebSocketReceivers()
-    {
-        Set<IWebSocketMessageReceiver> messageReceivers = IGuiceContext.loaderToSet(ServiceLoader.load(IWebSocketMessageReceiver.class));
-        for (IWebSocketMessageReceiver<?,?> messageReceiver : messageReceivers)
-        {
-            for (String s : messageReceiver.messageNames())
-            {
-                if (!IGuicedWebSocket.isWebSocketReceiverRegistered(s))
-                {
+    static void loadWebSocketReceivers() {
+        Set<IWebSocketMessageReceiver> messageReceivers =
+                IGuiceContext.loaderToSet(ServiceLoader.load(IWebSocketMessageReceiver.class));
+        for (IWebSocketMessageReceiver<?, ?> messageReceiver : messageReceivers) {
+            for (String s : messageReceiver.messageNames()) {
+                if (!IGuicedWebSocket.isWebSocketReceiverRegistered(s)) {
                     IGuicedWebSocket.addReceiver(messageReceiver, s);
                 }
             }

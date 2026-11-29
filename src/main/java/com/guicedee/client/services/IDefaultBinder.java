@@ -27,12 +27,10 @@ import com.google.inject.AbstractModule;
 @FunctionalInterface
 public interface IDefaultBinder<M extends AbstractModule> {
 
-	/**
-	 * Performs the bindings using the provided module.
-	 *
-	 * @param module the module being configured
-	 */
-	void onBind(M module);
-
-
+    /**
+     * Performs the bindings using the provided module.
+     *
+     * @param module the module being configured
+     */
+    void onBind(M module);
 }

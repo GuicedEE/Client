@@ -23,10 +23,12 @@ public class SpiFailureDiagnosticTest {
         List<String> markers = load(SERVICE + "/" + PROVIDER + ";" + ORIGIN);
         assertEquals(1, markers.size());
         String marker = markers.getFirst();
-        assertEquals(PREFIX + "spi=" + SERVICE + " provider=" + PROVIDER
-                + " causeTypes=java.util.ServiceConfigurationError,java.lang.IllegalStateException,"
-                + "java.lang.IllegalArgumentException,java.lang.UnsupportedOperationException"
-                + " origins=" + ORIGIN, marker);
+        assertEquals(
+                PREFIX + "spi=" + SERVICE + " provider=" + PROVIDER
+                        + " causeTypes=java.util.ServiceConfigurationError,java.lang.IllegalStateException,"
+                        + "java.lang.IllegalArgumentException,java.lang.UnsupportedOperationException"
+                        + " origins=" + ORIGIN,
+                marker);
         assertFalse(marker.contains("private"));
         assertFalse(marker.contains("IOException"));
         assertFalse(marker.contains(OtherProvider.class.getName()));
@@ -57,20 +59,24 @@ public class SpiFailureDiagnosticTest {
         PrintStream previous = System.err;
         ByteArrayOutputStream captured = new ByteArrayOutputStream();
         try (PrintStream sink = new PrintStream(captured, true, StandardCharsets.UTF_8)) {
-            if (selection == null) System.clearProperty(PROPERTY); else System.setProperty(PROPERTY, selection);
+            if (selection == null) System.clearProperty(PROPERTY);
+            else System.setProperty(PROPERTY, selection);
             System.setErr(sink);
             var selected = IGuiceContext.loaderToSetNoInjection(ServiceLoader.load(TestService.class));
             assertEquals(1, selected.size());
             assertInstanceOf(HealthyProvider.class, selected.iterator().next());
         } finally {
             System.setErr(previous);
-            if (old == null) System.clearProperty(PROPERTY); else System.setProperty(PROPERTY, old);
+            if (old == null) System.clearProperty(PROPERTY);
+            else System.setProperty(PROPERTY, old);
         }
-        return captured.toString(StandardCharsets.UTF_8).lines().filter(line -> line.startsWith(PREFIX)).toList();
+        return captured.toString(StandardCharsets.UTF_8)
+                .lines()
+                .filter(line -> line.startsWith(PREFIX))
+                .toList();
     }
 
-    public interface TestService {
-    }
+    public interface TestService {}
 
     public static final class FailedProvider implements TestService {
         public FailedProvider() {
@@ -79,8 +85,8 @@ public class SpiFailureDiagnosticTest {
             var second = new IllegalArgumentException("private credential", third);
             var first = new IllegalStateException("private raw failure", second);
             first.setStackTrace(new StackTraceElement[] {
-                    new StackTraceElement("com.unverified.Origin", "privateToken", "private/path", 10),
-                    new StackTraceElement(SpiFailureDiagnosticTest.class.getName(), "ownedOrigin", "private/path", 48)
+                new StackTraceElement("com.unverified.Origin", "privateToken", "private/path", 10),
+                new StackTraceElement(SpiFailureDiagnosticTest.class.getName(), "ownedOrigin", "private/path", 48)
             });
             throw first;
         }
@@ -95,7 +101,9 @@ public class SpiFailureDiagnosticTest {
     private static final class UnsafeFailure extends IllegalStateException {
         @Override
         public synchronized Throwable getCause() {
-            if (StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE).getCallerClass().getName()
+            if (StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE)
+                    .getCallerClass()
+                    .getName()
                     .equals("com.guicedee.client.SpiFailureDiagnostic")) {
                 throw new IllegalStateException("private failure while reading cause");
             }
@@ -103,6 +111,5 @@ public class SpiFailureDiagnosticTest {
         }
     }
 
-    public static final class HealthyProvider implements TestService {
-    }
+    public static final class HealthyProvider implements TestService {}
 }

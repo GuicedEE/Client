@@ -1,4 +1,4 @@
-# GuicedEE Inject Client
+# Guiced Inject Client
 
 [![Build](https://github.com/GuicedEE/Client/actions/workflows/build.yml/badge.svg)](https://github.com/GuicedEE/Client/actions/workflows/build.yml)
 [![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=GuicedEE_Client&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=GuicedEE_Client)
@@ -10,13 +10,13 @@
 ![Guice 7](https://img.shields.io/badge/Guice-7-green)
 ![Vert.X 5](https://img.shields.io/badge/Vert.x-5-green)
 
-Dependency injection interfaces, lifecycle hooks, and scoping primitives for the [GuicedEE](https://github.com/GuicedEE) ecosystem.
+Dependency injection interfaces, lifecycle hooks, and scoping primitives for the [Guiced](https://github.com/GuicedEE) ecosystem.
 Built on [Google Guice](https://github.com/google/guice) and fully modularized for JPMS (`com.guicedee.client`).
 
 See [call-scope Uni lifecycle](docs/call-scope-uni-lifecycle.md) for completion,
 reference release, and cancellation ownership.
 
-This library is the **client SPI** — it defines the contracts that all GuicedEE modules program against without pulling in the full runtime.
+This library is the **client SPI** — it defines the contracts that all Guiced modules program against without pulling in the full runtime.
 
 ## 📦 Installation
 
@@ -37,7 +37,7 @@ implementation("guiced.net:client:2.7.0-SNAPSHOT")
 
 ## 🚀 Quick Start
 
-Register your application module for classpath scanning, then let GuicedEE discover everything automatically:
+Register your application module for classpath scanning, then let Guiced discover everything automatically:
 
 ```java
 // Enable your module for classpath scanning
@@ -158,7 +158,7 @@ auditLog.info("User signed in");
 
 ## 🔍 Classpath Scanner Configuration
 
-GuicedEE supports [explicit discovery through `IGuiceDiscovery`](SPI_DISCOVERY.md), with the contract in `client`. Set `GUICEDEE_DISCOVERY_MODE=spi` for adapted core/Vert.x applications with complete registrations. ClassGraph remains the compatibility default for applications using automatic discovery or integrations that still require raw scan metadata.
+Guiced supports [explicit discovery through `IGuiceDiscovery`](SPI_DISCOVERY.md), with the contract in `client`. Set `GUICEDEE_DISCOVERY_MODE=spi` for adapted core/Vert.x applications with complete registrations. ClassGraph remains the compatibility default for applications using automatic discovery or integrations that still require raw scan metadata.
 The scan scope is controlled through a set of SPI interfaces — implement them and register via `ServiceLoader` / JPMS `provides`.
 
 ### Module & JAR filtering

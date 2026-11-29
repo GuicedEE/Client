@@ -27,7 +27,10 @@ class CallScopeUniLifecycleTest {
     @Test
     void completedItemReleasesUpstreamWhileDownstreamRetainsHandle() throws Exception {
         Fixture fixture = onContext(() -> fixture(false));
-        onContext(() -> { fixture.subscriber.onItem("done"); return null; });
+        onContext(() -> {
+            fixture.subscriber.onItem("done");
+            return null;
+        });
         assertEquals("done", fixture.downstream.item);
         assertCollected(fixture.upstream);
         fixture.downstream.subscription.cancel();
@@ -39,7 +42,10 @@ class CallScopeUniLifecycleTest {
     void failureReleasesUpstreamAndExitsOwnedScopeOnce() throws Exception {
         Fixture fixture = onContext(() -> fixture(true));
         Throwable failure = new IllegalStateException("expected");
-        onContext(() -> { fixture.subscriber.onFailure(failure); return null; });
+        onContext(() -> {
+            fixture.subscriber.onFailure(failure);
+            return null;
+        });
         assertSame(failure, fixture.downstream.failure);
         assertCollected(fixture.upstream);
         fixture.downstream.subscription.cancel();
@@ -61,19 +67,22 @@ class CallScopeUniLifecycleTest {
     }
 
     private Fixture fixture(boolean ownsScope) throws Exception {
-        var constructor = Class.forName(
-                "com.guicedee.client.scopes.mutiny.CallScopeUniInterceptor$ScopedUniSubscriber")
+        var constructor = Class.forName("com.guicedee.client.scopes.mutiny.CallScopeUniInterceptor$ScopedUniSubscriber")
                 .getDeclaredConstructor(UniSubscriber.class, CallScoper.class, boolean.class);
         constructor.setAccessible(true);
         Downstream downstream = new Downstream();
         CountingScoper scoper = new CountingScoper();
         @SuppressWarnings("unchecked")
-        UniSubscriber<String> subscriber = (UniSubscriber<String>) constructor.newInstance(downstream, scoper, ownsScope);
+        UniSubscriber<String> subscriber =
+                (UniSubscriber<String>) constructor.newInstance(downstream, scoper, ownsScope);
         AtomicInteger cancelled = new AtomicInteger();
         CompletableFuture<Void> cancellation = new CompletableFuture<>();
         UniSubscription upstream = new UniSubscription() {
-            @Override public void request(long n) { }
-            @Override public void cancel() {
+            @Override
+            public void request(long n) {}
+
+            @Override
+            public void cancel() {
                 assertSame(context, Vertx.currentContext());
                 cancelled.incrementAndGet();
                 cancellation.complete(null);
@@ -94,30 +103,55 @@ class CallScopeUniLifecycleTest {
     private <T> T onContext(CheckedSupplier<T> action) throws Exception {
         CompletableFuture<T> result = new CompletableFuture<>();
         context.runOnContext(ignored -> {
-            try { result.complete(action.get()); }
-            catch (Throwable failure) { result.completeExceptionally(failure); }
+            try {
+                result.complete(action.get());
+            } catch (Throwable failure) {
+                result.completeExceptionally(failure);
+            }
         });
         return result.get(5, TimeUnit.SECONDS);
     }
 
-    @FunctionalInterface private interface CheckedSupplier<T> { T get() throws Exception; }
-    private record Fixture(UniSubscriber<String> subscriber, Downstream downstream, CountingScoper scoper,
-                           WeakReference<UniSubscription> upstream, AtomicInteger cancelled,
-                           CompletableFuture<Void> cancellation) { }
+    @FunctionalInterface
+    private interface CheckedSupplier<T> {
+        T get() throws Exception;
+    }
+
+    private record Fixture(
+            UniSubscriber<String> subscriber,
+            Downstream downstream,
+            CountingScoper scoper,
+            WeakReference<UniSubscription> upstream,
+            AtomicInteger cancelled,
+            CompletableFuture<Void> cancellation) {}
 
     private static final class Downstream implements UniSubscriber<String> {
         private UniSubscription subscription;
         private String item;
         private Throwable failure;
-        @Override public void onSubscribe(UniSubscription subscription) { this.subscription = subscription; }
-        @Override public void onItem(String item) { this.item = item; }
-        @Override public void onFailure(Throwable failure) { this.failure = failure; }
+
+        @Override
+        public void onSubscribe(UniSubscription subscription) {
+            this.subscription = subscription;
+        }
+
+        @Override
+        public void onItem(String item) {
+            this.item = item;
+        }
+
+        @Override
+        public void onFailure(Throwable failure) {
+            this.failure = failure;
+        }
     }
 
     private static final class CountingScoper extends CallScoper {
         private final AtomicInteger exits = new AtomicInteger();
         private Context exitContext;
-        @Override public void exit() {
+
+        @Override
+        public void exit() {
             exitContext = Vertx.currentContext();
             exits.incrementAndGet();
         }

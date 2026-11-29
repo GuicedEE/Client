@@ -13,5 +13,6 @@ import java.lang.annotation.*;
 @Repeatable(EnvironmentProperties.class)
 public @interface EnvironmentProperty {
     String name();
+
     String value();
 }

@@ -28,7 +28,11 @@ class CloudJsonLayoutTest {
         assertEquals("quote \" and newline\nnext", json.path("message").asText());
         assertTrue(encoded.contains("IllegalArgumentException"));
         assertTrue(encoded.endsWith(System.lineSeparator()));
-        assertFalse(encoded.substring(0, encoded.length() - System.lineSeparator().length()).contains("\n"));
-        assertEquals("org.apache.logging.log4j.layout.template.json.JsonTemplateLayout", layout.getClass().getName());
+        assertFalse(
+                encoded.substring(0, encoded.length() - System.lineSeparator().length())
+                        .contains("\n"));
+        assertEquals(
+                "org.apache.logging.log4j.layout.template.json.JsonTemplateLayout",
+                layout.getClass().getName());
     }
 }

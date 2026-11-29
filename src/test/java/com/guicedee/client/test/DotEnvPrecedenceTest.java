@@ -9,10 +9,15 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class DotEnvPrecedenceTest {
     private static final String KEY = "CONFIG_CONTRACT_DOTENV_VALUE";
-    @TempDir Path directory;
+
+    @TempDir
+    Path directory;
+
     Properties original;
     Path child;
-    @BeforeEach void isolate() throws Exception {
+
+    @BeforeEach
+    void isolate() throws Exception {
         original = (Properties) System.getProperties().clone();
         System.clearProperty(KEY);
         child = Files.createDirectory(directory.resolve("child"));
@@ -21,22 +26,32 @@ class DotEnvPrecedenceTest {
         Files.writeString(child.resolve(".env.local"), "");
         Environment.reloadDotEnv();
     }
-    @AfterEach void restore() { System.setProperties(original); Environment.reloadDotEnv(); }
 
-    @Test void emptyNearestFilesDoNotImportParentConfiguration() throws Exception {
+    @AfterEach
+    void restore() {
+        System.setProperties(original);
+        Environment.reloadDotEnv();
+    }
+
+    @Test
+    void emptyNearestFilesDoNotImportParentConfiguration() throws Exception {
         Files.writeString(directory.resolve(".env"), KEY + "=parent\n");
         Files.writeString(directory.resolve(".env.local"), KEY + "=parent-local\n");
         Environment.reloadDotEnv();
         assertEquals("fallback", Environment.getProperty(KEY, "fallback"));
     }
-    @Test void localFileHasPriorityEvenWhenFoundInParentDirectory() throws Exception {
+
+    @Test
+    void localFileHasPriorityEvenWhenFoundInParentDirectory() throws Exception {
         Files.delete(child.resolve(".env.local"));
         Files.writeString(directory.resolve(".env.local"), KEY + "=parent-local\n");
         Files.writeString(child.resolve(".env"), KEY + "=child-shared\n");
         Environment.reloadDotEnv();
         assertEquals("parent-local", Environment.getProperty(KEY, "fallback"));
     }
-    @Test void reloadAndLaterSystemOverridesDoNotCompeteWithCachedDefaults() throws Exception {
+
+    @Test
+    void reloadAndLaterSystemOverridesDoNotCompeteWithCachedDefaults() throws Exception {
         assertEquals("first", Environment.getProperty(KEY, "first"));
         Files.writeString(child.resolve(".env"), KEY + "=shared\n");
         Environment.reloadDotEnv();
@@ -48,7 +63,9 @@ class DotEnvPrecedenceTest {
         System.setProperty(KEY, "explicit");
         assertEquals("explicit", Environment.getProperty(KEY, "second"));
     }
-    @Test void configuredEmptyScopedValueDoesNotFallThroughToGlobal() {
+
+    @Test
+    void configuredEmptyScopedValueDoesNotFallThroughToGlobal() {
         System.setProperty(KEY, "");
         System.setProperty(KEY + "_GLOBAL", "global");
         assertEquals("", Environment.getSystemPropertyOrEnvironment(List.of(KEY, KEY + "_GLOBAL"), "fallback"));

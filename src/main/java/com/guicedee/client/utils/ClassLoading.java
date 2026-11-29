@@ -11,8 +11,7 @@ import java.util.Objects;
  * the application owns the classloaders used to turn that metadata into runtime classes.
  */
 public final class ClassLoading {
-    private ClassLoading() {
-    }
+    private ClassLoading() {}
 
     /** Resolves registered application layers and boot modules, or the application's classloader. */
     public static Class<?> loadClass(ClassInfo classInfo) {
@@ -22,17 +21,21 @@ public final class ClassLoading {
             java.util.Map<Module, ModuleLayer> owners = new java.util.LinkedHashMap<>();
             for (Class<?> root : IGuiceContext.scanRoots) {
                 ModuleLayer layer = root.getModule().getLayer();
-                if (layer != null && matchesLayer(classInfo, layer)) owners.put(layer.findModule(moduleInfo.getName()).orElseThrow(), layer);
+                if (layer != null && matchesLayer(classInfo, layer))
+                    owners.put(layer.findModule(moduleInfo.getName()).orElseThrow(), layer);
             }
             if (matchesLayer(classInfo, ModuleLayer.boot()))
                 owners.put(ModuleLayer.boot().findModule(moduleInfo.getName()).orElseThrow(), ModuleLayer.boot());
-            if (owners.size() > 1) throw new IllegalArgumentException("Ambiguous module layers for " + classInfo.getName()
-                    + "; use loadClassFromLayer(metadata, applicationLayer)");
-            if (owners.size() == 1) return loadClassFromLayer(classInfo, owners.values().iterator().next());
+            if (owners.size() > 1)
+                throw new IllegalArgumentException("Ambiguous module layers for " + classInfo.getName()
+                        + "; use loadClassFromLayer(metadata, applicationLayer)");
+            if (owners.size() == 1)
+                return loadClassFromLayer(classInfo, owners.values().iterator().next());
             // Preserve application-owned context loaders, but verify the resolved namespace.
             Class<?> candidate = loadClass(classInfo, Thread.currentThread().getContextClassLoader());
             ModuleLayer candidateLayer = candidate.getModule().getLayer();
-            if (candidateLayer != null && matchesLayer(classInfo, candidateLayer)
+            if (candidateLayer != null
+                    && matchesLayer(classInfo, candidateLayer)
                     && candidate.getModule().getName().equals(moduleInfo.getName())) return candidate;
             throw new IllegalArgumentException("No registered layer owns " + classInfo.getName()
                     + "; use registerModule(ApplicationClass.class) or loadClassFromLayer(metadata, applicationLayer)");
@@ -43,12 +46,14 @@ public final class ClassLoading {
             if (!root.getModule().isNamed() && Objects.equals(location, codeSource(root)))
                 owners.add(root.getClassLoader());
         }
-        if (owners.size() > 1) throw new IllegalArgumentException("Ambiguous classloaders for " + classInfo.getName()
-                + "; use loadClass(metadata, applicationClassLoader)");
+        if (owners.size() > 1)
+            throw new IllegalArgumentException("Ambiguous classloaders for " + classInfo.getName()
+                    + "; use loadClass(metadata, applicationClassLoader)");
         if (owners.size() == 1) {
             Class<?> candidate = loadClass(classInfo, owners.iterator().next());
             if (Objects.equals(location, codeSource(candidate))) return candidate;
-            throw new IllegalArgumentException("Application loader resolved a different source for " + classInfo.getName());
+            throw new IllegalArgumentException(
+                    "Application loader resolved a different source for " + classInfo.getName());
         }
         ClassLoader loader = Thread.currentThread().getContextClassLoader();
         if (loader == null) {
@@ -60,15 +65,20 @@ public final class ClassLoading {
     private static java.net.URI codeSource(Class<?> type) {
         var source = type.getProtectionDomain().getCodeSource();
         if (source == null) return null;
-        try { return source.getLocation().toURI(); }
-        catch (java.net.URISyntaxException invalid) { throw new IllegalArgumentException("Invalid code source for " + type.getName(), invalid); }
+        try {
+            return source.getLocation().toURI();
+        } catch (java.net.URISyntaxException invalid) {
+            throw new IllegalArgumentException("Invalid code source for " + type.getName(), invalid);
+        }
     }
 
     /** Resolve metadata in its owning layer without initializing the class or consulting another namespace. */
     public static Class<?> loadClassFromLayer(ClassInfo classInfo, ModuleLayer layer) {
         Objects.requireNonNull(classInfo, "classInfo");
         Objects.requireNonNull(layer, "layer");
-        if (!matchesLayer(classInfo, layer)) throw new IllegalArgumentException("Metadata does not belong to the supplied layer: " + classInfo.getName());
+        if (!matchesLayer(classInfo, layer))
+            throw new IllegalArgumentException(
+                    "Metadata does not belong to the supplied layer: " + classInfo.getName());
         Module module = layer.findModule(classInfo.getModuleInfo().getName()).orElseThrow();
         try {
             Class<?> loaded = Class.forName(module, classInfo.getName());
@@ -81,9 +91,12 @@ public final class ClassLoading {
 
     private static boolean matchesLayer(ClassInfo classInfo, ModuleLayer layer) {
         var metadata = classInfo.getModuleInfo();
-        return metadata != null && metadata.getModuleReference() != null
-                && layer.configuration().findModule(metadata.getName())
-                .map(module -> module.reference().equals(metadata.getModuleReference())).orElse(false);
+        return metadata != null
+                && metadata.getModuleReference() != null
+                && layer.configuration()
+                        .findModule(metadata.getName())
+                        .map(module -> module.reference().equals(metadata.getModuleReference()))
+                        .orElse(false);
     }
 
     /** Use the same application-owned loader that was supplied to the scanner. */

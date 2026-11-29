@@ -85,11 +85,11 @@ class CallScopeUniPropagationTest {
 
     @Test
     void singleValueUniSnapshotSurvivesSourceMutationAndRestoresNulls() throws Exception {
-        Method capture = com.guicedee.client.scopes.mutiny.CallScopeUniInterceptor.class
-                .getDeclaredMethod("captureCallScope", CallScoper.class);
+        Method capture = com.guicedee.client.scopes.mutiny.CallScopeUniInterceptor.class.getDeclaredMethod(
+                "captureCallScope", CallScoper.class);
         capture.setAccessible(true);
         var interceptor = new com.guicedee.client.scopes.mutiny.CallScopeUniInterceptor();
-        for (String initial : new String[]{"captured", null}) {
+        for (String initial : new String[] {"captured", null}) {
             var snapshot = runOnContext(() -> {
                 var original = new HashMap<Key<?>, Object>();
                 original.put(Key.get(String.class), initial);
@@ -124,7 +124,8 @@ class CallScopeUniPropagationTest {
 
             // Simulate a Uni chain that accesses scope during transformation
             AtomicReference<String> captured = new AtomicReference<>();
-            Uni.createFrom().item("input")
+            Uni.createFrom()
+                    .item("input")
                     .map(item -> {
                         // Access scope values during Uni transformation
                         Map<Key<?>, Object> values = scoper.getValues();
@@ -132,7 +133,8 @@ class CallScopeUniPropagationTest {
                         captured.set((String) values.get(Key.get(String.class)));
                         return item;
                     })
-                    .await().indefinitely();
+                    .await()
+                    .indefinitely();
 
             assertEquals("propagated-value", captured.get());
             setScopeMap(null);
@@ -147,7 +149,8 @@ class CallScopeUniPropagationTest {
             scoper.seed(Integer.class, 42);
 
             AtomicReference<Integer> captured = new AtomicReference<>();
-            Uni.createFrom().item("start")
+            Uni.createFrom()
+                    .item("start")
                     .flatMap(item -> Uni.createFrom().item(item + "-mapped"))
                     .flatMap(item -> {
                         Map<Key<?>, Object> values = scoper.getValues();
@@ -155,7 +158,8 @@ class CallScopeUniPropagationTest {
                         captured.set((Integer) values.get(Key.get(Integer.class)));
                         return Uni.createFrom().item(item);
                     })
-                    .await().indefinitely();
+                    .await()
+                    .indefinitely();
 
             assertEquals(42, captured.get());
             setScopeMap(null);
@@ -204,9 +208,11 @@ class CallScopeUniPropagationTest {
             setScopeMap(new HashMap<>());
             scoper.seed(String.class, "first-chain");
 
-            String first = Uni.createFrom().item("x")
+            String first = Uni.createFrom()
+                    .item("x")
                     .map(i -> (String) scoper.getValues().get(Key.get(String.class)))
-                    .await().indefinitely();
+                    .await()
+                    .indefinitely();
             assertEquals("first-chain", first);
             setScopeMap(null);
 
@@ -214,9 +220,11 @@ class CallScopeUniPropagationTest {
             setScopeMap(new HashMap<>());
             scoper.seed(String.class, "second-chain");
 
-            String second = Uni.createFrom().item("y")
+            String second = Uni.createFrom()
+                    .item("y")
                     .map(i -> (String) scoper.getValues().get(Key.get(String.class)))
-                    .await().indefinitely();
+                    .await()
+                    .indefinitely();
             assertEquals("second-chain", second);
             setScopeMap(null);
         });
@@ -229,12 +237,15 @@ class CallScopeUniPropagationTest {
             setScopeMap(new HashMap<>());
             scoper.seed(String.class, "transform-value");
 
-            String result = Uni.createFrom().item("data")
-                    .onItem().transform(item -> {
+            String result = Uni.createFrom()
+                    .item("data")
+                    .onItem()
+                    .transform(item -> {
                         Map<Key<?>, Object> values = scoper.getValues();
                         return (String) values.get(Key.get(String.class));
                     })
-                    .await().indefinitely();
+                    .await()
+                    .indefinitely();
 
             assertEquals("transform-value", result);
             setScopeMap(null);
@@ -248,12 +259,15 @@ class CallScopeUniPropagationTest {
             setScopeMap(new HashMap<>());
             scoper.seed(String.class, "recovery-value");
 
-            String result = Uni.createFrom().<String>failure(new RuntimeException("boom"))
-                    .onFailure().recoverWithItem(() -> {
+            String result = Uni.createFrom()
+                    .<String>failure(new RuntimeException("boom"))
+                    .onFailure()
+                    .recoverWithItem(() -> {
                         Map<Key<?>, Object> values = scoper.getValues();
                         return (String) values.get(Key.get(String.class));
                     })
-                    .await().indefinitely();
+                    .await()
+                    .indefinitely();
 
             assertEquals("recovery-value", result);
             setScopeMap(null);
@@ -270,7 +284,8 @@ class CallScopeUniPropagationTest {
             scoper.seed(Long.class, 1000L);
 
             AtomicReference<Map<String, Object>> captured = new AtomicReference<>();
-            Uni.createFrom().item("go")
+            Uni.createFrom()
+                    .item("go")
                     .map(item -> {
                         Map<Key<?>, Object> values = scoper.getValues();
                         Map<String, Object> result = new HashMap<>();
@@ -280,7 +295,8 @@ class CallScopeUniPropagationTest {
                         captured.set(result);
                         return item;
                     })
-                    .await().indefinitely();
+                    .await()
+                    .indefinitely();
 
             assertEquals("user-123", captured.get().get("string"));
             assertEquals(7, captured.get().get("int"));
@@ -310,6 +326,3 @@ class CallScopeUniPropagationTest {
         });
     }
 }
-
-
-

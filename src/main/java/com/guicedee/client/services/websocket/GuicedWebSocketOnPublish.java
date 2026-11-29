@@ -22,5 +22,5 @@ public interface GuicedWebSocketOnPublish<J extends GuicedWebSocketOnPublish<J>>
      * @return true if the publish is already complete
      * @throws Exception when the publish fails
      */
-    boolean publish(String groupName,String message) throws Exception;
+    boolean publish(String groupName, String message) throws Exception;
 }

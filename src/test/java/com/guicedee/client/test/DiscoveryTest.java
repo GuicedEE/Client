@@ -8,23 +8,52 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 public class DiscoveryTest {
-    @Retention(RetentionPolicy.RUNTIME) @Target({ElementType.TYPE, ElementType.PACKAGE})
-    @Repeatable(Tags.class) public @interface Tag { String value(); }
-    @Retention(RetentionPolicy.RUNTIME) @Target({ElementType.TYPE, ElementType.PACKAGE})
-    public @interface Tags { Tag[] value(); }
+    @Retention(RetentionPolicy.RUNTIME)
+    @Target({ElementType.TYPE, ElementType.PACKAGE})
+    @Repeatable(Tags.class)
+    public @interface Tag {
+        String value();
+    }
+
+    @Retention(RetentionPolicy.RUNTIME)
+    @Target({ElementType.TYPE, ElementType.PACKAGE})
+    public @interface Tags {
+        Tag[] value();
+    }
+
     public interface Contract {}
+
     public abstract static class Parent implements Contract {}
+
     static boolean initialized;
-    @Deprecated @Tag("one") @Tag("two") public static class Entry extends Parent {
-        static { initialized = true; }
-        @Deprecated private String field;
-        @Deprecated private void method() {}
+
+    @Deprecated
+    @Tag("one")
+    @Tag("two")
+    public static class Entry extends Parent {
+        static {
+            initialized = true;
+        }
+
+        @Deprecated
+        private String field;
+
+        @Deprecated
+        private void method() {}
     }
+
     public static class Index implements IGuiceDiscovery<Index> {
-        public Collection<Class<?>> classes() { return List.of(Entry.class, Entry.class, Parent.class); }
-        public Collection<Package> packages() { return List.of(Entry.class.getPackage()); }
+        public Collection<Class<?>> classes() {
+            return List.of(Entry.class, Entry.class, Parent.class);
+        }
+
+        public Collection<Package> packages() {
+            return List.of(Entry.class.getPackage());
+        }
     }
-    @Test void spiQueriesPreservePrivateMetadataInheritanceAndRepeatableAnnotationsWithoutInitialization() {
+
+    @Test
+    void spiQueriesPreservePrivateMetadataInheritanceAndRepeatableAnnotationsWithoutInitialization() {
         String previous = System.getProperty("GUICEDEE_DISCOVERY_MODE");
         try {
             System.setProperty("GUICEDEE_DISCOVERY_MODE", "spi");
@@ -33,12 +62,18 @@ public class DiscoveryTest {
             assertEquals(List.of(Entry.class), Discovery.classesWithMethodAnnotation(Deprecated.class));
             assertEquals(List.of(Entry.class), Discovery.classesWithFieldAnnotation(Deprecated.class));
             assertEquals(List.of(Entry.class), Discovery.implementations(Contract.class));
-            assertEquals(List.of("one", "two", "package"), Discovery.annotations(Tag.class).stream().map(Tag::value).toList());
+            assertEquals(
+                    List.of("one", "two", "package"),
+                    Discovery.annotations(Tag.class).stream().map(Tag::value).toList());
             assertNull(Discovery.scanResult());
             assertFalse(initialized, "Discovery must not initialize application classes");
-        } finally { restore(previous); }
+        } finally {
+            restore(previous);
+        }
     }
-    @Test void processSingletonDiscoveryHonorsExactNamedModuleAndLeavesGeneralDiscoveryAlone() {
+
+    @Test
+    void processSingletonDiscoveryHonorsExactNamedModuleAndLeavesGeneralDiscoveryAlone() {
         String mode = System.getProperty("GUICEDEE_DISCOVERY_MODE");
         String requested = System.getProperty("GUICEDEE_PROCESS_CONFIG_MODULE");
         String entry = System.getProperty("jdk.module.main");
@@ -48,7 +83,9 @@ public class DiscoveryTest {
             System.clearProperty("GUICEDEE_PROCESS_CONFIG_MODULE");
             assertTrue(Discovery.processConfigurationModule().isEmpty());
             assertTrue(owned.isNamed(), "The discovery contract test uses a named boot module");
-            assertThrows(IllegalStateException.class, () -> Discovery.selectProcessConfigurationModule(Object.class.getModule()),
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> Discovery.selectProcessConfigurationModule(Object.class.getModule()),
                     "An unregistered module cannot become the process owner");
             assertTrue(Discovery.processConfigurationModule().isEmpty());
             System.setProperty("jdk.module.main", owned.getName());
@@ -57,8 +94,11 @@ public class DiscoveryTest {
             assertTrue(Discovery.processAnnotation(Deprecated.class, owned).isPresent());
             assertTrue(Discovery.processAnnotation(Override.class, owned).isEmpty());
             assertThrows(IllegalStateException.class, () -> Discovery.processAnnotation(Tag.class, owned));
-            assertTrue(Discovery.processAnnotation(Deprecated.class, Object.class.getModule()).isEmpty());
-            assertEquals(List.of("one", "two", "package"), Discovery.annotations(Tag.class).stream().map(Tag::value).toList());
+            assertTrue(Discovery.processAnnotation(Deprecated.class, Object.class.getModule())
+                    .isEmpty());
+            assertEquals(
+                    List.of("one", "two", "package"),
+                    Discovery.annotations(Tag.class).stream().map(Tag::value).toList());
             assertFalse(initialized);
             System.setProperty("GUICEDEE_PROCESS_CONFIG_MODULE", "java.base");
             assertThrows(IllegalStateException.class, Discovery::processConfigurationModule);
@@ -68,19 +108,25 @@ public class DiscoveryTest {
             restoreProperty("jdk.module.main", entry);
         }
     }
+
     private static void restoreProperty(String name, String value) {
         if (value == null) System.clearProperty(name);
         else System.setProperty(name, value);
     }
-    @Test void defaultPreservesScanningAndInvalidModeFailsClearly() {
+
+    @Test
+    void defaultPreservesScanningAndInvalidModeFailsClearly() {
         String previous = System.getProperty("GUICEDEE_DISCOVERY_MODE");
         try {
             System.clearProperty("GUICEDEE_DISCOVERY_MODE");
             assertEquals("scan", Discovery.mode());
             System.setProperty("GUICEDEE_DISCOVERY_MODE", "typo");
             assertThrows(IllegalArgumentException.class, Discovery::mode);
-        } finally { restore(previous); }
+        } finally {
+            restore(previous);
+        }
     }
+
     private static void restore(String value) {
         if (value == null) System.clearProperty("GUICEDEE_DISCOVERY_MODE");
         else System.setProperty("GUICEDEE_DISCOVERY_MODE", value);

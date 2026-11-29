@@ -20,29 +20,26 @@ import java.util.Map;
 @Getter
 @Setter
 @Accessors(chain = true)
-public class CallScopeProperties implements Serializable
-{
-	@Serial
-	private static final long serialVersionUID = 1L;
+public class CallScopeProperties implements Serializable {
+    @Serial
+    private static final long serialVersionUID = 1L;
 
-	/**
-	 * Creates new call scope properties with default values.
-	 */
-	public CallScopeProperties() {
-	}
+    /**
+     * Creates new call scope properties with default values.
+     */
+    public CallScopeProperties() {}
 
-	/**
-	 * The source of the call scope entry
-	 */
-	private CallScopeSource source = CallScopeSource.Unknown;
-	/**
-	 * Any properties to carry within the call scope
-	 */
-	private Map<Object, Object> properties = new HashMap<>();
+    /**
+     * The source of the call scope entry
+     */
+    private CallScopeSource source = CallScopeSource.Unknown;
+    /**
+     * Any properties to carry within the call scope
+     */
+    private Map<Object, Object> properties = new HashMap<>();
 
-	/**
-	 * Ordered list of locations where this scope was touched (creation, bounces, Uni starts).
-	 */
-	private List<String> touches = new ArrayList<>();
-
+    /**
+     * Ordered list of locations where this scope was touched (creation, bounces, Uni starts).
+     */
+    private List<String> touches = new ArrayList<>();
 }

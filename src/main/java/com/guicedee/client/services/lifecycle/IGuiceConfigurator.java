@@ -13,8 +13,7 @@ import com.guicedee.client.services.IGuiceConfig;
  *
  * @param <J> the implementing configurator type
  */
-public interface IGuiceConfigurator<J extends IGuiceConfigurator<J>>
-		extends IDefaultService<J> {
+public interface IGuiceConfigurator<J extends IGuiceConfigurator<J>> extends IDefaultService<J> {
     /**
      * Configures the Guice context.
      *
@@ -22,6 +21,4 @@ public interface IGuiceConfigurator<J extends IGuiceConfigurator<J>>
      * @return the configured Guice configuration
      */
     IGuiceConfig<?> configure(IGuiceConfig<?> config);
-
-
 }

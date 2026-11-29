@@ -35,26 +35,22 @@ import java.util.List;
  * @since 15 May 2017
  */
 @INotInjectable
-public interface IGuicePreStartup<J extends IGuicePreStartup<J>>
-		extends IDefaultService<J>
-{
+public interface IGuicePreStartup<J extends IGuicePreStartup<J>> extends IDefaultService<J> {
 
-	/**
-	 * Executes the pre-startup logic.
-	 *
-	 * @return futures representing async startup work
-	 */
-	List<Future<Boolean>> onStartup();
+    /**
+     * Executes the pre-startup logic.
+     *
+     * @return futures representing async startup work
+     */
+    List<Future<Boolean>> onStartup();
 
-	/**
-	 * Sort order for startup, default 100.
-	 *
-	 * @return the sort order
-	 */
-	@Override
-	default Integer sortOrder() {
-		return 100;
-	}
-
-
+    /**
+     * Sort order for startup, default 100.
+     *
+     * @return the sort order
+     */
+    @Override
+    default Integer sortOrder() {
+        return 100;
+    }
 }

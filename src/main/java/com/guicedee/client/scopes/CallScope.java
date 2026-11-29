@@ -12,8 +12,7 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
 /**
  * Guice scope annotation for per-call scoped objects.
  */
-@Target({ TYPE, METHOD })
+@Target({TYPE, METHOD})
 @Retention(RUNTIME)
 @ScopeAnnotation
-public @interface CallScope {
-}
+public @interface CallScope {}

@@ -15,7 +15,8 @@ public class EnvironmentPlaceholderTest {
 
     @Test
     public void testPlaceholderWithDefault() {
-        String resolved = Environment.getSystemPropertyOrEnvironment("MY_PROP_DEFAULT", "${NON_EXISTENT_VAR:-default-value}");
+        String resolved =
+                Environment.getSystemPropertyOrEnvironment("MY_PROP_DEFAULT", "${NON_EXISTENT_VAR:-default-value}");
         assertEquals("default-value", resolved, "Should resolve to default-value when VAR is missing");
     }
 
@@ -25,7 +26,10 @@ public class EnvironmentPlaceholderTest {
         // Environment.getSystemPropertyOrEnvironment already checks both Sys Props and Env
         System.setProperty("DB_URL", "jdbc:mysql://localhost:3306/db");
         String resolved = Environment.getSystemPropertyOrEnvironment("DATA_SOURCE", "${env.DB_URL:-xxxx}");
-        assertEquals("jdbc:mysql://localhost:3306/db", resolved, "Should resolve ${env.DB_URL:-xxxx} when DB_URL is in Sys Props");
+        assertEquals(
+                "jdbc:mysql://localhost:3306/db",
+                resolved,
+                "Should resolve ${env.DB_URL:-xxxx} when DB_URL is in Sys Props");
     }
 
     @Test

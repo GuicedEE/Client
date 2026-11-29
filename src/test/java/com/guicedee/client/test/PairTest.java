@@ -117,12 +117,8 @@ class PairTest {
 
     @Test
     void chainingSetters() {
-        Pair<String, String> pair = new Pair<String, String>()
-                .setKey("key")
-                .setValue("value");
+        Pair<String, String> pair = new Pair<String, String>().setKey("key").setValue("value");
         assertEquals("key", pair.getKey());
         assertEquals("value", pair.getValue());
     }
 }
-
-

@@ -14,10 +14,9 @@ import com.guicedee.client.services.IServiceEnablement;
  * @param <J> the implementing configuration type
  */
 public interface IWebSocketPreConfiguration<J extends IWebSocketPreConfiguration<J>>
-		extends IDefaultService<J>, IServiceEnablement<J>
-{
-	/**
-	 * Executes the WebSocket configuration logic.
-	 */
-	void configure();
+        extends IDefaultService<J>, IServiceEnablement<J> {
+    /**
+     * Executes the WebSocket configuration logic.
+     */
+    void configure();
 }

@@ -13,8 +13,7 @@ import com.guicedee.client.services.IDefaultService;
  * @param <J> the implementing scope-exit type
  */
 @FunctionalInterface
-public interface IOnCallScopeExit<J extends IOnCallScopeExit<J>> extends IDefaultService<J>
-{
+public interface IOnCallScopeExit<J extends IOnCallScopeExit<J>> extends IDefaultService<J> {
     /**
      * Executes when a call scope is exited.
      */

@@ -2,11 +2,19 @@
   "reflection": [
     {
       "type": "org.jctools.queues.MpmcArrayQueueProducerIndexField",
-      "fields": [{"name": "producerIndex"}]
+      "fields": [
+        {
+          "name": "producerIndex"
+        }
+      ]
     },
     {
       "type": "org.jctools.queues.MpmcArrayQueueConsumerIndexField",
-      "fields": [{"name": "consumerIndex"}]
+      "fields": [
+        {
+          "name": "consumerIndex"
+        }
+      ]
     }
   ]
 }

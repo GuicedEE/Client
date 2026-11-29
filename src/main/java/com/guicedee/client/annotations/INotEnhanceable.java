@@ -10,11 +10,6 @@ import java.lang.annotation.Target;
  * <p>
  * Entity classes are commonly excluded to keep criteria and reflection behavior predictable.
  */
-@Target(
-	{
-		ElementType.TYPE, ElementType.TYPE_USE
-	})
+@Target({ElementType.TYPE, ElementType.TYPE_USE})
 @Retention(RetentionPolicy.RUNTIME)
-public @interface INotEnhanceable
-{
-}
+public @interface INotEnhanceable {}

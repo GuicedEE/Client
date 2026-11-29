@@ -14,8 +14,7 @@ import com.guicedee.client.services.IDefaultService;
  * @param <J> the implementing scope-enter type
  */
 @FunctionalInterface
-public interface IOnCallScopeEnter<J extends IOnCallScopeEnter<J>> extends IDefaultService<J>
-{
+public interface IOnCallScopeEnter<J extends IOnCallScopeEnter<J>> extends IDefaultService<J> {
     /**
      * Executes when a call scope is entered.
      *

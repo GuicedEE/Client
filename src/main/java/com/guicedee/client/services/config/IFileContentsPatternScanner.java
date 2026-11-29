@@ -11,13 +11,11 @@ import java.util.regex.Pattern;
  *
  * @param <J> the implementing scanner type
  */
-public interface IFileContentsPatternScanner<J extends IFileContentsPatternScanner<J>>
-		extends IDefaultService<J>
-{
-	/**
-	 * Returns a contents processor to run on match
-	 *
-	 * @return the maps of file identifiers and contents
-	 */
-	Map<Pattern, ResourceList.ByteArrayConsumer> onMatch();
+public interface IFileContentsPatternScanner<J extends IFileContentsPatternScanner<J>> extends IDefaultService<J> {
+    /**
+     * Returns a contents processor to run on match
+     *
+     * @return the maps of file identifiers and contents
+     */
+    Map<Pattern, ResourceList.ByteArrayConsumer> onMatch();
 }

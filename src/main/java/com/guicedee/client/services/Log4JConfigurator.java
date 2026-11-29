@@ -7,9 +7,7 @@ import org.apache.logging.log4j.core.config.Configuration;
  *
  * @param <J> the implementing configurator type
  */
-public interface Log4JConfigurator<J extends Log4JConfigurator<J>>
-		extends IDefaultService<J>
-{
+public interface Log4JConfigurator<J extends Log4JConfigurator<J>> extends IDefaultService<J> {
     /**
      * Applies configuration changes to the Log4j2 {@link Configuration}.
      *

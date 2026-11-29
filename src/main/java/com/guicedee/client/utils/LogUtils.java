@@ -29,8 +29,7 @@ import java.util.Set;
 /**
  * Logging helpers for configuring Log4j2 appenders in client applications.
  */
-public class LogUtils
-{
+public class LogUtils {
     private static final Set<String> names = new HashSet<>();
     private static final Map<String, ConsoleAppender> consoleAppenders = new HashMap<>();
     private static ManagedConsole managedConsole;
@@ -42,7 +41,8 @@ public class LogUtils
     }
 
     private static boolean isAttachedConsole(Configuration config, ConsoleAppender appender) {
-        return appender.isStarted() && config.getAppender(appender.getName()) == appender
+        return appender.isStarted()
+                && config.getAppender(appender.getName()) == appender
                 && config.getRootLogger().getAppenders().get(appender.getName()) == appender;
     }
 
@@ -73,8 +73,7 @@ public class LogUtils
     /**
      * Utility class — not instantiable.
      */
-    private LogUtils() {
-    }
+    private LogUtils() {}
 
     /**
      * Resolves the plain pattern, allowing a global override via the {@code LOG_PATTERN}
@@ -82,8 +81,7 @@ public class LogUtils
      *
      * @return the effective plain pattern layout string
      */
-    public static String getPattern()
-    {
+    public static String getPattern() {
         return resolve("LOG_PATTERN", DEFAULT_PATTERN);
     }
 
@@ -93,20 +91,15 @@ public class LogUtils
      *
      * @return the effective highlighted pattern layout string
      */
-    public static String getHighlightPattern()
-    {
+    public static String getHighlightPattern() {
         return resolve("LOG_PATTERN_HIGHLIGHT", DEFAULT_HIGHLIGHT_PATTERN);
     }
 
-    private static String resolve(String key, String defaultValue)
-    {
-        try
-        {
+    private static String resolve(String key, String defaultValue) {
+        try {
             String v = com.guicedee.client.Environment.getSystemPropertyOrEnvironment(key, defaultValue);
             return Strings.isNullOrEmpty(v) ? defaultValue : v;
-        }
-        catch (Throwable t)
-        {
+        } catch (Throwable t) {
             return defaultValue;
         }
     }
@@ -124,53 +117,40 @@ public class LogUtils
      * @param loggerName the logger name or package prefix
      * @param level      the level to apply
      */
-    public static void setLevel(String loggerName, Level level)
-    {
-        if (Strings.isNullOrEmpty(loggerName) || level == null)
-            return;
+    public static void setLevel(String loggerName, Level level) {
+        if (Strings.isNullOrEmpty(loggerName) || level == null) return;
         org.apache.logging.log4j.core.config.Configurator.setLevel(loggerName, level);
     }
 
-    private static boolean isCloud()
-    {
+    private static boolean isCloud() {
         // Lazy access to Environment to avoid circular init; refer by FQN
         String v;
-        try
-        {
+        try {
             v = com.guicedee.client.Environment.getSystemPropertyOrEnvironment("CLOUD", "false");
-        }
-        catch (Throwable t)
-        {
+        } catch (Throwable t) {
             v = "false";
         }
-        if (v == null)
-            return false;
+        if (v == null) return false;
         String s = v.trim().toLowerCase();
         return s.equals("true") || s.equals("1") || s.equals("yes") || s.equals("y") || s.equals("on");
     }
 
-    private static Layout<? extends Serializable> buildLayout(boolean highlighted)
-    {
-        if (isCloud())
-        {
+    private static Layout<? extends Serializable> buildLayout(boolean highlighted) {
+        if (isCloud()) {
             // JSON output for cloud-friendly ingestion
             return jsonLayout(((LoggerContext) LogManager.getContext(false)).getConfiguration());
         }
-        if (highlighted)
-        {
+        if (highlighted) {
             return PatternLayout.newBuilder()
                     .withPattern(getHighlightPattern())
                     .withAlwaysWriteExceptions(true)
                     .build();
         }
-        return PatternLayout.newBuilder()
-                .withPattern(getPattern())
-                .build();
+        return PatternLayout.newBuilder().withPattern(getPattern()).build();
     }
 
     /** Builds newline-delimited cloud JSON without Jackson 2. */
-    public static Layout<? extends Serializable> jsonLayout(Configuration configuration)
-    {
+    public static Layout<? extends Serializable> jsonLayout(Configuration configuration) {
         return JsonTemplateLayout.newBuilder()
                 .setConfiguration(configuration)
                 .setEventTemplateUri("classpath:JsonLayout.json")
@@ -179,40 +159,32 @@ public class LogUtils
 
     // Sanitize file base names for Windows reserved names and illegal characters.
     // This does NOT change the logger name, only the generated file name.
-    private static String sanitizeForWindows(String baseName)
-    {
-        if (baseName == null || baseName.isEmpty())
-        {
+    private static String sanitizeForWindows(String baseName) {
+        if (baseName == null || baseName.isEmpty()) {
             return "_log";
         }
         String s = baseName.trim();
         // Replace illegal characters
         s = s.replaceAll("[\\\\/:*?\"<>|]", "_");
         // Trim trailing dots and spaces
-        while (s.endsWith(" ") || s.endsWith("."))
-        {
+        while (s.endsWith(" ") || s.endsWith(".")) {
             s = s.substring(0, s.length() - 1);
         }
-        if (s.isEmpty())
-        {
+        if (s.isEmpty()) {
             s = "_log";
         }
         // Windows reserved device names
         String up = s.toUpperCase();
         // Special case: COM0 should use the shared cerial log, not a per-port file
-        if (up.equals("COM0"))
-        {
+        if (up.equals("COM0")) {
             return "cerial";
         }
-        if (up.equals("CON") || up.equals("PRN") || up.equals("AUX") || up.equals("NUL"))
-        {
+        if (up.equals("CON") || up.equals("PRN") || up.equals("AUX") || up.equals("NUL")) {
             return "_" + s;
         }
-        if ((up.startsWith("COM") || up.startsWith("LPT")) && up.length() == 4)
-        {
+        if ((up.startsWith("COM") || up.startsWith("LPT")) && up.length() == 4) {
             char d = up.charAt(3);
-            if (d >= '1' && d <= '9')
-            {
+            if (d >= '1' && d <= '9') {
                 return "_" + s;
             }
         }
@@ -220,35 +192,29 @@ public class LogUtils
     }
 
     /** Adds the standalone stdout appender at DEBUG when Guice has no managed console pair. */
-    public static void addConsoleLogger()
-    {
+    public static void addConsoleLogger() {
         addConsoleLogger(Level.DEBUG);
     }
 
     /** Adds the standalone stdout appender at the requested threshold. */
-    public static void addConsoleLogger(Level level)
-    {
+    public static void addConsoleLogger(Level level) {
         addStandaloneConsole("ConsoleStdOut", false, level);
     }
 
     /** Adds the standalone highlighted stdout appender at DEBUG. */
-    public static void addHighlightedConsoleLogger()
-    {
+    public static void addHighlightedConsoleLogger() {
         addHighlightedConsoleLogger(Level.DEBUG);
     }
 
     /** Adds the standalone highlighted stdout appender at the requested threshold. */
-    public static void addHighlightedConsoleLogger(Level level)
-    {
+    public static void addHighlightedConsoleLogger(Level level) {
         addStandaloneConsole("ConsoleStdOutHighlight", true, level);
     }
 
-    private static synchronized void addStandaloneConsole(String name, boolean highlighted, Level level)
-    {
+    private static synchronized void addStandaloneConsole(String name, boolean highlighted, Level level) {
         LoggerContext context = (LoggerContext) LogManager.getContext(false);
         Configuration config = context.getConfiguration();
-        if ((managedConsole != null && managedConsole.isAttached(config)) || config.getAppender(name) != null)
-            return;
+        if ((managedConsole != null && managedConsole.isAttached(config)) || config.getAppender(name) != null) return;
 
         ConsoleAppender appender = ConsoleAppender.newBuilder()
                 .setName(name)
@@ -266,16 +232,14 @@ public class LogUtils
      * Called by Guice once its severity-split console appenders are running. Their root
      * threshold remains authoritative. Retire only standalone appenders created by this helper.
      */
-    public static synchronized void registerManagedConsole(Configuration config, Appender stdout, Appender stderr)
-    {
-        if (!(stdout instanceof ConsoleAppender out) || !(stderr instanceof ConsoleAppender err)
+    public static synchronized void registerManagedConsole(Configuration config, Appender stdout, Appender stderr) {
+        if (!(stdout instanceof ConsoleAppender out)
+                || !(stderr instanceof ConsoleAppender err)
                 || out.getTarget() != ConsoleAppender.Target.SYSTEM_OUT
-                || err.getTarget() != ConsoleAppender.Target.SYSTEM_ERR)
-            return;
+                || err.getTarget() != ConsoleAppender.Target.SYSTEM_ERR) return;
 
         ManagedConsole pair = new ManagedConsole(out, err);
-        if (!pair.isAttached(config))
-            return;
+        if (!pair.isAttached(config)) return;
 
         managedConsole = pair;
         for (var entry : consoleAppenders.entrySet()) {
@@ -283,8 +247,7 @@ public class LogUtils
             ConsoleAppender appender = entry.getValue();
             if (config.getRootLogger().getAppenders().get(name) == appender)
                 config.getRootLogger().removeAppender(name);
-            if (config.getAppenders().remove(name, appender))
-                appender.stop();
+            if (config.getAppenders().remove(name, appender)) appender.stop();
         }
         consoleAppenders.clear();
     }
@@ -295,10 +258,8 @@ public class LogUtils
      * @param name the logger name and base file name
      * @param baseLogFolder the base directory for log files; defaults to {@code logs}
      */
-    public static void addFileRollingLogger(String name, String baseLogFolder)
-    {
-        if (names.contains(name))
-            return;
+    public static void addFileRollingLogger(String name, String baseLogFolder) {
+        if (names.contains(name)) return;
         names.add(name);
 
         LoggerContext context = (LoggerContext) LogManager.getContext(false); // Don't reinitialize
@@ -314,11 +275,13 @@ public class LogUtils
                 .withFileName(logFolderPath + "/" + logFileName)
                 .withFilePattern(logFolderPath + "/%d{yyyy-MM-dd}/" + logFileName + ".%i.gz")
                 .withPolicy(CompositeTriggeringPolicy.createPolicy(
-                        TimeBasedTriggeringPolicy.newBuilder().withInterval(1).withModulate(true).build(),
-                        SizeBasedTriggeringPolicy.createPolicy("100MB")
-                ))
+                        TimeBasedTriggeringPolicy.newBuilder()
+                                .withInterval(1)
+                                .withModulate(true)
+                                .build(),
+                        SizeBasedTriggeringPolicy.createPolicy("100MB")))
                 .withStrategy(DefaultRolloverStrategy.newBuilder()
-                        //.withMax("7") // Keep 7 rollovers
+                        // .withMax("7") // Keep 7 rollovers
                         .build())
                 .withLayout(layout)
                 .withName("RollingFile")
@@ -346,10 +309,8 @@ public class LogUtils
      *
      * @param name the logger name and base file name
      */
-    public static void addMinimalFileRollingLogger(String name)
-    {
-        if (names.contains(name))
-            return;
+    public static void addMinimalFileRollingLogger(String name) {
+        if (names.contains(name)) return;
         names.add(name);
 
         LoggerContext context = (LoggerContext) LogManager.getContext(false); // Don't reinitialize
@@ -365,11 +326,13 @@ public class LogUtils
                 .withFileName(logFolderPath + "/" + logFileName)
                 .withFilePattern(logFolderPath + "/%d{yyyy-MM-dd}/" + logFileName + ".%d{HH-mm-ss}.%i.gz")
                 .withPolicy(CompositeTriggeringPolicy.createPolicy(
-                        TimeBasedTriggeringPolicy.newBuilder().withInterval(1).withModulate(true).build(),
-                        SizeBasedTriggeringPolicy.createPolicy("100MB")
-                ))
+                        TimeBasedTriggeringPolicy.newBuilder()
+                                .withInterval(1)
+                                .withModulate(true)
+                                .build(),
+                        SizeBasedTriggeringPolicy.createPolicy("100MB")))
                 .withStrategy(DefaultRolloverStrategy.newBuilder()
-                        //.withMax("7") // Keep 7 rollovers
+                        // .withMax("7") // Keep 7 rollovers
                         .build())
                 .withLayout(layout)
                 .withName("RollingFile")
@@ -392,7 +355,6 @@ public class LogUtils
         config.getRootLogger().addAppender(rollingFileAppender, Level.DEBUG, null);
     }
 
-
     /**
      * Creates or returns a logger with a dedicated rolling file appender.
      *
@@ -402,11 +364,10 @@ public class LogUtils
      * @param logToRoot whether this logger should be additive to the root logger
      * @return the configured logger instance
      */
-    public static Logger getSpecificRollingLogger(String name, String baseLogFolder, String pattern, boolean logToRoot)
-    {
+    public static Logger getSpecificRollingLogger(
+            String name, String baseLogFolder, String pattern, boolean logToRoot) {
         LoggerContext context = (LoggerContext) LogManager.getContext(false); // Don't reinitialize
-        if (names.contains(name))
-            return context.getLogger(name);
+        if (names.contains(name)) return context.getLogger(name);
 
         names.add(name);
         Configuration config = context.getConfiguration();
@@ -423,11 +384,13 @@ public class LogUtils
                 .withFileName(logFolderPath + "/" + logFileName)
                 .withFilePattern(logFolderPath + "/%d{yyyy-MM-dd}/" + logFileName + "%i.gz")
                 .withPolicy(CompositeTriggeringPolicy.createPolicy(
-                        TimeBasedTriggeringPolicy.newBuilder().withInterval(1).withModulate(true).build(),
-                        SizeBasedTriggeringPolicy.createPolicy("100MB")
-                ))
+                        TimeBasedTriggeringPolicy.newBuilder()
+                                .withInterval(1)
+                                .withModulate(true)
+                                .build(),
+                        SizeBasedTriggeringPolicy.createPolicy("100MB")))
                 .withStrategy(DefaultRolloverStrategy.newBuilder()
-                        //.withMax("7") // Keep 7 rollovers
+                        // .withMax("7") // Keep 7 rollovers
                         .build())
                 .withLayout(layout)
                 .withName("RollingFile" + name)
@@ -450,17 +413,17 @@ public class LogUtils
 
         // Create a logger config for the specific logger
         LoggerConfig specificLoggerConfig = LoggerConfig.createLogger(
-                logToRoot,                            // Additivity (false means it will only use its own appenders, not root logger's)
-                Level.DEBUG,                       // Logging level for this specific logger
-                name,   // Logger name
-                "false",                          // Include location (stack walk) - not needed, patterns use %c not %C/%L
-                new AppenderRef[]{                 // Appender references
-                        AppenderRef.createAppenderRef("RollingFile" + name, Level.DEBUG, null) // Attach appender
+                logToRoot, // Additivity (false means it will only use its own appenders, not root logger's)
+                Level.DEBUG, // Logging level for this specific logger
+                name, // Logger name
+                "false", // Include location (stack walk) - not needed, patterns use %c not %C/%L
+                new AppenderRef[] { // Appender references
+                    AppenderRef.createAppenderRef("RollingFile" + name, Level.DEBUG, null) // Attach appender
                 },
-                null,                             // Properties
-                config,                           // Configuration object
-                null                              // Filter
-        );
+                null, // Properties
+                config, // Configuration object
+                null // Filter
+                );
         specificLoggerConfig.addAppender(rollingFileAppender, Level.INFO, null);
 
         // Add the specific logger configuration to the Log4j2 configuration
@@ -475,8 +438,7 @@ public class LogUtils
      * @param appender The appender to add.
      * @param level    The level to use for the appender.
      */
-    public static void addAppender(Appender appender, Level level)
-    {
+    public static void addAppender(Appender appender, Level level) {
         LoggerContext context = (LoggerContext) LogManager.getContext(false);
         Configuration config = context.getConfiguration();
         appender.start();

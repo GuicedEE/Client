@@ -53,11 +53,12 @@ public class Environment {
         applicationDefaults = Map.copyOf(defaults);
     }
 
-    private static void collectApplicationDefaults(java.lang.reflect.AnnotatedElement element,
-                                                   Map<String, String> defaults) {
+    private static void collectApplicationDefaults(
+            java.lang.reflect.AnnotatedElement element, Map<String, String> defaults) {
         GuiceOptions options = element.getDeclaredAnnotation(GuiceOptions.class);
         if (options != null) {
-            defaults.put("GUICEDEE_DISCOVERY_MODE", options.discoveryMode().name().toLowerCase(Locale.ROOT));
+            defaults.put(
+                    "GUICEDEE_DISCOVERY_MODE", options.discoveryMode().name().toLowerCase(Locale.ROOT));
             defaults.put("GUICEDEE_LOG_LEVEL", options.logLevel());
         }
         for (EnvironmentProperty property : element.getDeclaredAnnotationsByType(EnvironmentProperty.class)) {
@@ -71,8 +72,7 @@ public class Environment {
     /**
      * Utility class — not instantiable.
      */
-    private Environment() {
-    }
+    private Environment() {}
 
     /**
      * Resolves a property from system properties, environment variables, {@code .env.local}/{@code .env}
@@ -145,12 +145,14 @@ public class Environment {
     }
 
     /** Resolves scoped array overrides before resolving individual annotation entries. */
-    public static String getSystemPropertyOrEnvironment(java.util.List<String> names, String delimiter, String... defaultValues) {
+    public static String getSystemPropertyOrEnvironment(
+            java.util.List<String> names, String delimiter, String... defaultValues) {
         for (String name : names) {
             String value = getConfiguredValue(name);
             if (value != null) return value;
         }
-        return java.util.Arrays.stream(defaultValues).map(Environment::resolveAnnotationValue)
+        return java.util.Arrays.stream(defaultValues)
+                .map(Environment::resolveAnnotationValue)
                 .collect(java.util.stream.Collectors.joining(delimiter));
     }
 
@@ -323,8 +325,11 @@ public class Environment {
         // Publish only after both maps are available; concurrent lookups cannot see partial state.
         dotEnvLoaded.set(true);
         if (!shared.isEmpty() || !local.isEmpty()) {
-            log.info("Loaded dot-env files: .env={} entries, .env.local={} entries (cwd: {})",
-                    shared.size(), local.size(), cwd);
+            log.info(
+                    "Loaded dot-env files: .env={} entries, .env.local={} entries (cwd: {})",
+                    shared.size(),
+                    local.size(),
+                    cwd);
         }
     }
 

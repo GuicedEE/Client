@@ -10,14 +10,11 @@ import java.util.Set;
  * @param <J> the implementing inclusions type
  */
 @FunctionalInterface
-public interface IGuiceScanModuleInclusions<J extends IGuiceScanModuleInclusions<J>>
-		extends IDefaultService<J>
-{
-	/**
-	 * Returns the module names to include in scanning.
-	 *
-	 * @return the included module names
-	 */
-	Set<String> includeModules();
-
+public interface IGuiceScanModuleInclusions<J extends IGuiceScanModuleInclusions<J>> extends IDefaultService<J> {
+    /**
+     * Returns the module names to include in scanning.
+     *
+     * @return the included module names
+     */
+    Set<String> includeModules();
 }

@@ -28,25 +28,21 @@ import static com.google.common.base.Preconditions.checkState;
  * Entering a scope seeds {@link CallScopeProperties} and triggers lifecycle callbacks.
  */
 @Singleton
-public class CallScoper implements Scope
-{
+public class CallScoper implements Scope {
     /**
      * Creates a new call scoper.
      */
-    public CallScoper() {
-    }
+    public CallScoper() {}
 
-    private static final Provider<Object> SEEDED_KEY_PROVIDER =
-            new Provider<Object>()
-            {
-                public Object get()
-                {
-                    throw new IllegalStateException("If you got here then it means that" +
-                                                            " your code asked for scoped object which should have been" +
-                                                            " explicitly seeded in this scope by calling" +
-                                                            " SimpleScope.seed(), but was not.");
-                }
-            };
+    private static final Provider<Object> SEEDED_KEY_PROVIDER = new Provider<Object>() {
+        public Object get() {
+            throw new IllegalStateException(
+                    "If you got here then it means that your code asked for scoped object which should have been"
+                            + " explicitly seeded in this scope by calling"
+                            + " SimpleScope.seed(), but was not.");
+        }
+    };
+
     @SuppressWarnings("unchecked")
     private static final ContextLocal<Map<Key<?>, Object>> SCOPE_LOCAL_KEY =
             (ContextLocal<Map<Key<?>, Object>>) (ContextLocal<?>) ContextLocal.registerLocal(Map.class);
@@ -60,14 +56,12 @@ public class CallScoper implements Scope
      * a depth counter the first {@link #exit()} would tear the scope down for all the
      * other participants, causing {@code No scoping block in progress} failures.
      */
-    private static final ContextLocal<AtomicInteger> SCOPE_DEPTH_KEY =
-            ContextLocal.registerLocal(AtomicInteger.class);
+    private static final ContextLocal<AtomicInteger> SCOPE_DEPTH_KEY = ContextLocal.registerLocal(AtomicInteger.class);
 
     /**
      * Returns the current Vert.x context, or null if not on a Vert.x thread.
      */
-    private static Context vertxContext()
-    {
+    private static Context vertxContext() {
         return Vertx.currentContext();
     }
 
@@ -76,17 +70,12 @@ public class CallScoper implements Scope
      *
      * @throws IllegalStateException if no Vert.x context is available
      */
-    private static Map<Key<?>, Object> currentScopeMap()
-    {
+    private static Map<Key<?>, Object> currentScopeMap() {
         Context ctx = vertxContext();
-        if (ctx != null)
-        {
-            try
-            {
+        if (ctx != null) {
+            try {
                 return ctx.getLocal(SCOPE_LOCAL_KEY);
-            }
-            catch (IllegalArgumentException e)
-            {
+            } catch (IllegalArgumentException e) {
                 return null;
             }
         }
@@ -98,52 +87,37 @@ public class CallScoper implements Scope
      *
      * @throws IllegalStateException if no Vert.x context is available
      */
-    private static void setScopeMap(Map<Key<?>, Object> map)
-    {
+    private static void setScopeMap(Map<Key<?>, Object> map) {
         Context ctx = vertxContext();
-        if (ctx != null)
-        {
-            if (map != null)
-            {
+        if (ctx != null) {
+            if (map != null) {
                 ctx.putLocal(SCOPE_LOCAL_KEY, map);
-            }
-            else
-            {
+            } else {
                 ctx.removeLocal(SCOPE_LOCAL_KEY);
-                try
-                {
+                try {
                     ctx.removeLocal(SCOPE_DEPTH_KEY);
-                }
-                catch (IllegalArgumentException localNotAvailable)
-                {
+                } catch (IllegalArgumentException localNotAvailable) {
                     // context created before this local was registered - nothing to clean up
                 }
             }
-        }
-        else
-        {
+        } else {
             throw new IllegalStateException(
-                    "No Vert.x context available on the current thread. " +
-                    "CallScoper requires a Vert.x context — ensure this code runs on a Vert.x event-loop, worker, or virtual thread.");
+                    "No Vert.x context available on the current thread. CallScoper requires a Vert.x context — ensure"
+                            + " this code runs on a Vert.x event-loop, worker, or virtual thread.");
         }
     }
 
     /**
      * Returns the re-entrancy counter of the active scope on this context, or null when absent.
      */
-    private static AtomicInteger currentDepth()
-    {
+    private static AtomicInteger currentDepth() {
         Context ctx = vertxContext();
-        if (ctx == null)
-        {
+        if (ctx == null) {
             return null;
         }
-        try
-        {
+        try {
             return ctx.getLocal(SCOPE_DEPTH_KEY);
-        }
-        catch (IllegalArgumentException e)
-        {
+        } catch (IllegalArgumentException e) {
             return null;
         }
     }
@@ -151,27 +125,19 @@ public class CallScoper implements Scope
     /**
      * Registers this participant against the active scope on the current context.
      */
-    private static void enterDepth()
-    {
+    private static void enterDepth() {
         Context ctx = vertxContext();
-        if (ctx == null)
-        {
+        if (ctx == null) {
             return;
         }
-        try
-        {
+        try {
             AtomicInteger depth = currentDepth();
-            if (depth == null)
-            {
+            if (depth == null) {
                 ctx.putLocal(SCOPE_DEPTH_KEY, new AtomicInteger(1));
-            }
-            else
-            {
+            } else {
                 depth.incrementAndGet();
             }
-        }
-        catch (IllegalArgumentException localNotAvailable)
-        {
+        } catch (IllegalArgumentException localNotAvailable) {
             // context created before this local was registered - fall back to single depth behaviour
         }
     }
@@ -181,8 +147,7 @@ public class CallScoper implements Scope
      *
      * @return true when other participants are still inside the scope
      */
-    private static boolean exitDepthAndStillActive()
-    {
+    private static boolean exitDepthAndStillActive() {
         AtomicInteger depth = currentDepth();
         return depth != null && depth.decrementAndGet() > 0;
     }
@@ -194,8 +159,7 @@ public class CallScoper implements Scope
      *
      * @return true when a scope is active
      */
-    public boolean isStartedScope()
-    {
+    public boolean isStartedScope() {
         return currentScopeMap() != null;
     }
 
@@ -205,14 +169,12 @@ public class CallScoper implements Scope
      * The call is re-entrant: when a scope is already active on this context the existing
      * scope is joined and only the matching number of {@link #exit()} calls will close it.
      */
-    public void enter()
-    {
-        if(currentScopeMap() != null)
-        {
+    public void enter() {
+        if (currentScopeMap() != null) {
             enterDepth();
             Logger.getLogger("CallScoper")
                     .log(Level.FINEST, "A call scope is already active on this context - joining it.");
-        }else {
+        } else {
             setScopeMap(Maps.<Key<?>, Object>newHashMap());
             enterDepth();
             // Seed CallScopeProperties and explicitly mark the source as Unknown on scope start
@@ -221,16 +183,11 @@ public class CallScoper implements Scope
             seed(CallScopeProperties.class, props);
             @SuppressWarnings("rawtypes")
             Set<IOnCallScopeEnter> scopeEnters = scopeListeners(IOnCallScopeEnter.class);
-            for (IOnCallScopeEnter<?> scopeEnter : scopeEnters)
-            {
-                try
-                {
+            for (IOnCallScopeEnter<?> scopeEnter : scopeEnters) {
+                try {
                     scopeEnter.onScopeEnter(this);
-                }
-                catch (Throwable T)
-                {
-                    Logger.getLogger("CallScoper")
-                            .log(Level.WARNING, "Exception on scope entry - " + scopeEnter, T);
+                } catch (Throwable T) {
+                    Logger.getLogger("CallScoper").log(Level.WARNING, "Exception on scope entry - " + scopeEnter, T);
                 }
             }
         }
@@ -241,8 +198,7 @@ public class CallScoper implements Scope
      * lifecycle listeners. Use this when a scope is needed but the full Guice context
      * should not be bootstrapped (e.g. in Maven plugins or tooling).
      */
-    public void enterQuietly()
-    {
+    public void enterQuietly() {
         checkState(currentScopeMap() == null, "A scoping block is already in progress");
         setScopeMap(Maps.<Key<?>, Object>newHashMap());
         enterDepth();
@@ -255,11 +211,9 @@ public class CallScoper implements Scope
      * Exits the current call scope <b>without</b> notifying lifecycle listeners.
      * Counterpart to {@link #enterQuietly()}.
      */
-    public void exitQuietly()
-    {
+    public void exitQuietly() {
         checkState(currentScopeMap() != null, "No scoping block in progress");
-        if (exitDepthAndStillActive())
-        {
+        if (exitDepthAndStillActive()) {
             return;
         }
         setScopeMap(null);
@@ -270,8 +224,7 @@ public class CallScoper implements Scope
      *
      * @return the scoped values, or null if no scope exists
      */
-    public Map<Key<?>, Object> getValues()
-    {
+    public Map<Key<?>, Object> getValues() {
         return currentScopeMap();
     }
 
@@ -280,8 +233,7 @@ public class CallScoper implements Scope
      *
      * @param values the values to merge into this scope
      */
-    public void setValues(Map<Key<?>, Object> values)
-    {
+    public void setValues(Map<Key<?>, Object> values) {
         currentScopeMap().putAll(values);
     }
 
@@ -291,38 +243,29 @@ public class CallScoper implements Scope
      * When the scope was joined re-entrantly the scope stays open until the last
      * participant exits.
      */
-    public void exit()
-    {
+    public void exit() {
         checkState(currentScopeMap() != null, "No scoping block in progress");
-        if (exitDepthAndStillActive())
-        {
+        if (exitDepthAndStillActive()) {
             // another participant on this context is still inside the scope
             return;
         }
         Set<IOnCallScopeExit> scopeExits = scopeListeners(IOnCallScopeExit.class);
-        for (IOnCallScopeExit<?> scopeExit : scopeExits)
-        {
-            try
-            {
+        for (IOnCallScopeExit<?> scopeExit : scopeExits) {
+            try {
                 scopeExit.onScopeExit();
-            }
-            catch (Throwable T)
-            {
-                Logger.getLogger("CallScoper")
-                        .log(Level.WARNING, "Exception on call scope exit - " + scopeExit, T);
+            } catch (Throwable T) {
+                Logger.getLogger("CallScoper").log(Level.WARNING, "Exception on call scope exit - " + scopeExit, T);
             }
         }
         setScopeMap(null);
     }
 
-    private static <T extends Comparable<T>> Set<T> scopeListeners(Class<T> type)
-    {
+    private static <T extends Comparable<T>> Set<T> scopeListeners(Class<T> type) {
         // Discovery already records empty results. Avoid recreating a ServiceLoader and
         // temporary sets on every request, but recheck the shared cache so reset or late
         // registrations take effect. Never cache injected listener instances here.
         Set<Class> known = IGuiceContext.loaderClasses.get(type.getName());
-        if (known != null && known.isEmpty())
-        {
+        if (known != null && known.isEmpty()) {
             return Set.of();
         }
         return IGuiceContext.loaderToSet(ServiceLoader.load(type));
@@ -335,12 +278,14 @@ public class CallScoper implements Scope
      * @param value the value to seed
      * @param <T> the value type
      */
-    public <T> void seed(Key<T> key, T value)
-    {
+    public <T> void seed(Key<T> key, T value) {
         Map<Key<?>, Object> scopedObjects = getScopedObjectMap(key);
-        checkState(!scopedObjects.containsKey(key), "A value for the key %s was " +
-                                                            "already seeded in this scope. Old value: %s New value: %s", key,
-                scopedObjects.get(key), value);
+        checkState(
+                !scopedObjects.containsKey(key),
+                "A value for the key %s was already seeded in this scope. Old value: %s New value: %s",
+                key,
+                scopedObjects.get(key),
+                value);
         scopedObjects.put(key, value);
     }
 
@@ -351,8 +296,7 @@ public class CallScoper implements Scope
      * @param value the value to seed
      * @param <T> the value type
      */
-    public <T> void seed(Class<T> clazz, T value)
-    {
+    public <T> void seed(Class<T> clazz, T value) {
         seed(Key.get(clazz), value);
     }
 
@@ -364,23 +308,18 @@ public class CallScoper implements Scope
      * @param <T> the value type
      * @return a scoped provider
      */
-    public <T> Provider<T> scope(final Key<T> key, final Provider<T> unscoped)
-    {
-        return new Provider<T>()
-        {
-            public T get()
-            {
+    public <T> Provider<T> scope(final Key<T> key, final Provider<T> unscoped) {
+        return new Provider<T>() {
+            public T get() {
                 Map<Key<?>, Object> scopedObjects = getScopedObjectMap(key);
 
                 @SuppressWarnings("unchecked")
                 T current = (T) scopedObjects.get(key);
-                if (current == null && !scopedObjects.containsKey(key))
-                {
+                if (current == null && !scopedObjects.containsKey(key)) {
                     current = unscoped.get();
 
                     // don't remember proxies; these exist only to serve circular dependencies
-                    if (Scopes.isCircularProxy(current))
-                    {
+                    if (Scopes.isCircularProxy(current)) {
                         return current;
                     }
 
@@ -391,13 +330,10 @@ public class CallScoper implements Scope
         };
     }
 
-    private <T> Map<Key<?>, Object> getScopedObjectMap(Key<T> key)
-    {
+    private <T> Map<Key<?>, Object> getScopedObjectMap(Key<T> key) {
         Map<Key<?>, Object> scopedObjects = currentScopeMap();
-        if (scopedObjects == null)
-        {
-            throw new OutOfScopeException("Cannot access " + key
-                                                  + " outside of a scoping block");
+        if (scopedObjects == null) {
+            throw new OutOfScopeException("Cannot access " + key + " outside of a scoping block");
         }
         return scopedObjects;
     }
@@ -409,8 +345,7 @@ public class CallScoper implements Scope
      * @return a provider that throws when accessed
      */
     @SuppressWarnings({"unchecked"})
-    public static <T> Provider<T> seededKeyProvider()
-    {
+    public static <T> Provider<T> seededKeyProvider() {
         return (Provider<T>) SEEDED_KEY_PROVIDER;
     }
 }

@@ -30,12 +30,11 @@ import com.guicedee.client.services.IDefaultService;
  * @param <J> the implementing pre-destroy type
  * @since 15 May 2017
  */
-public interface IGuicePreDestroy<J extends IGuicePreDestroy<J>> extends IDefaultService<J>
-{
-	/**
-	 * Executes the pre-destroy logic.
-	 */
-	void onDestroy();
+public interface IGuicePreDestroy<J extends IGuicePreDestroy<J>> extends IDefaultService<J> {
+    /**
+     * Executes the pre-destroy logic.
+     */
+    void onDestroy();
 
     /** Allows infrastructure to start early and stop late without changing existing hooks. */
     default Integer shutdownSortOrder() {

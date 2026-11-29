@@ -8,12 +8,10 @@ package com.guicedee.client.services;
 @SuppressWarnings("unused")
 @FunctionalInterface
 public interface IServiceEnablement<J extends IServiceEnablement<J>> {
-	/**
-	 * Indicates whether the service should run.
-	 *
-	 * @return true when the service is enabled
-	 */
-	boolean enabled();
-
-
+    /**
+     * Indicates whether the service should run.
+     *
+     * @return true when the service is enabled
+     */
+    boolean enabled();
 }

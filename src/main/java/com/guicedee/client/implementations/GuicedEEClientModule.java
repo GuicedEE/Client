@@ -15,8 +15,7 @@ public class GuicedEEClientModule extends AbstractModule implements IGuiceModule
     /**
      * Creates a new client module for call scope registration.
      */
-    public GuicedEEClientModule() {
-    }
+    public GuicedEEClientModule() {}
 
     /**
      * Configures call scope bindings.

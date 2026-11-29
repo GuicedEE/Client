@@ -6,8 +6,7 @@ import java.util.Comparator;
  *
  * @param <J> the service type
  */
-public interface IDefaultService<J extends IDefaultService<J>>
-        extends Comparable<J>, Comparator<J> {
+public interface IDefaultService<J extends IDefaultService<J>> extends Comparable<J>, Comparator<J> {
 
     /**
      * Compares two services by {@link #sortOrder()}.
@@ -21,8 +20,7 @@ public interface IDefaultService<J extends IDefaultService<J>>
         if (o1 == null || o2 == null) {
             return -1;
         }
-        return o1.sortOrder()
-                .compareTo(o2.sortOrder());
+        return o1.sortOrder().compareTo(o2.sortOrder());
     }
 
     /**
@@ -41,13 +39,11 @@ public interface IDefaultService<J extends IDefaultService<J>>
      * @return the comparison result
      */
     @Override
-    default int compareTo( J o) {
+    default int compareTo(J o) {
         int sort = sortOrder().compareTo(o.sortOrder());
         if (sort == 0) {
             return -1;
         }
         return sort;
     }
-
-
 }
