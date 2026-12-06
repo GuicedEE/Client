@@ -92,6 +92,14 @@ public final class Discovery {
                 scan -> scan.getAllClasses().filter(info -> info.hasDeclaredFieldAnnotation(annotation)));
     }
 
+    public static List<Class<?>> classesWithParameterAnnotation(Class<? extends Annotation> annotation) {
+        return classes(type -> java.util.stream.Stream.concat(Arrays.stream(type.getDeclaredConstructors()),
+                        Arrays.stream(type.getDeclaredMethods()))
+                .flatMap(executable -> Arrays.stream(executable.getParameters()))
+                .anyMatch(parameter -> parameter.isAnnotationPresent(annotation)),
+                scan -> scan.getClassesWithMethodParameterAnnotation(annotation));
+    }
+
     public static List<Class<?>> implementations(Class<?> service) {
         return classes(
                         type -> service.isAssignableFrom(type) && type != service,

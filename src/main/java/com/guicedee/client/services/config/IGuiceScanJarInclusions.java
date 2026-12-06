@@ -5,14 +5,16 @@ import com.guicedee.client.services.IDefaultService;
 import java.util.Set;
 
 /**
- * Supplies jar names to include when scanning.
+ * Supplies JAR name patterns or exact file URIs of JARs and class directories to scan.
  *
+ * @deprecated Use {@link IGuiceScanModuleInclusions} to select discovery sources.
  * @param <J> the implementing inclusions type
  */
+@Deprecated
 @FunctionalInterface
 public interface IGuiceScanJarInclusions<J extends IGuiceScanJarInclusions<J>> extends IDefaultService<J> {
     /**
-     * Returns the jar names to include in scanning.
+     * Returns the name patterns or file URIs to include in scanning.
      *
      * @return the included jar names
      */

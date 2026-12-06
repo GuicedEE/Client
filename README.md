@@ -161,22 +161,15 @@ auditLog.info("User signed in");
 Guiced supports [explicit discovery through `IGuiceDiscovery`](SPI_DISCOVERY.md), with the contract in `client`. Set `GUICEDEE_DISCOVERY_MODE=spi` for adapted core/Vert.x applications with complete registrations. ClassGraph remains the compatibility default for applications using automatic discovery or integrations that still require raw scan metadata.
 The scan scope is controlled through a set of SPI interfaces — implement them and register via `ServiceLoader` / JPMS `provides`.
 
-### Module & JAR filtering
+### Module inclusions
 
-| SPI Interface | Method | Purpose |
-|---|---|---|
-| `IGuiceScanModuleInclusions` | `includeModules()` | Modules to **include** in scanning |
-| `IGuiceScanModuleExclusions` | `excludeModules()` | Modules to **exclude** from scanning |
-| `IGuiceScanJarInclusions` | `includeJars()` | JAR filenames to **include** |
-| `IGuiceScanJarExclusions` | `excludeJars()` | JAR filenames to **exclude** |
+Register application modules before injection with `IGuiceContext.registerModule(Main.class)`. Libraries can contribute resolved module names through the inclusion SPI.
 
 ```java
-public class MyModuleExclusions
-        implements IGuiceScanModuleExclusions<MyModuleExclusions> {
-
+public class OrdersModuleInclusions implements IGuiceScanModuleInclusions<OrdersModuleInclusions> {
     @Override
-    public Set<String> excludeModules() {
-        return Set.of("java.sql", "jdk.crypto.ec");
+    public Set<String> includeModules() {
+        return Set.of("com.example.orders");
     }
 }
 ```

@@ -19,8 +19,8 @@ public final class ClassLoading {
         var moduleInfo = classInfo.getModuleInfo();
         if (moduleInfo != null && moduleInfo.getModuleReference() != null) {
             java.util.Map<Module, ModuleLayer> owners = new java.util.LinkedHashMap<>();
-            for (Class<?> root : IGuiceContext.scanRoots) {
-                ModuleLayer layer = root.getModule().getLayer();
+            for (Module module : IGuiceContext.scanModules) {
+                ModuleLayer layer = module.getLayer();
                 if (layer != null && matchesLayer(classInfo, layer))
                     owners.put(layer.findModule(moduleInfo.getName()).orElseThrow(), layer);
             }
@@ -40,36 +40,11 @@ public final class ClassLoading {
             throw new IllegalArgumentException("No registered layer owns " + classInfo.getName()
                     + "; use registerModule(ApplicationClass.class) or loadClassFromLayer(metadata, applicationLayer)");
         }
-        var location = classInfo.getClasspathElementURI();
-        java.util.Set<ClassLoader> owners = new java.util.LinkedHashSet<>();
-        for (Class<?> root : IGuiceContext.scanRoots) {
-            if (!root.getModule().isNamed() && Objects.equals(location, codeSource(root)))
-                owners.add(root.getClassLoader());
-        }
-        if (owners.size() > 1)
-            throw new IllegalArgumentException("Ambiguous classloaders for " + classInfo.getName()
-                    + "; use loadClass(metadata, applicationClassLoader)");
-        if (owners.size() == 1) {
-            Class<?> candidate = loadClass(classInfo, owners.iterator().next());
-            if (Objects.equals(location, codeSource(candidate))) return candidate;
-            throw new IllegalArgumentException(
-                    "Application loader resolved a different source for " + classInfo.getName());
-        }
         ClassLoader loader = Thread.currentThread().getContextClassLoader();
         if (loader == null) {
             loader = ClassLoading.class.getClassLoader();
         }
         return loadClass(classInfo, loader);
-    }
-
-    private static java.net.URI codeSource(Class<?> type) {
-        var source = type.getProtectionDomain().getCodeSource();
-        if (source == null) return null;
-        try {
-            return source.getLocation().toURI();
-        } catch (java.net.URISyntaxException invalid) {
-            throw new IllegalArgumentException("Invalid code source for " + type.getName(), invalid);
-        }
     }
 
     /** Resolve metadata in its owning layer without initializing the class or consulting another namespace. */

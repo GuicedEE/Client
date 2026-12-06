@@ -9,6 +9,7 @@ import com.guicedee.client.services.lifecycle.IOnCallScopeExit;
 import io.vertx.core.Vertx;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
 import java.util.HashMap;
 import java.util.Set;
@@ -49,6 +50,8 @@ class CallScopeListenersTest {
                             new Class<?>[] {IGuiceContext.class},
                             (proxy, method, args) -> {
                                 if (method.getName().equals("inject")) return injector;
+                                if (method.getName().equals("injectorForLookup"))
+                                    return InvocationHandler.invokeDefault(proxy, method, args);
                                 throw new AssertionError("Unexpected context lookup: " + method.getName());
                             }));
                     IGuiceContext.loaderClasses.put(IOnCallScopeEnter.class.getName(), Set.of(Enter.class));

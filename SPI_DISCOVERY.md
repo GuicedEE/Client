@@ -39,7 +39,7 @@ Choose the runtime mode through a system property or environment variable:
 | `GUICEDEE_DISCOVERY_MODE` | Behavior |
 | --- | --- |
 | `spi` | Use only explicitly registered discovery classes/packages and existing service providers. Overrides legacy scan flags. Raw `getScanResult()` requests fail with a migration message. |
-| `scan` (default) | Retain existing ClassGraph convenience discovery, augmented by explicit registrations. Existing scan flags, safe exclusions and overrides still apply. |
+| `scan` (default) | Retain existing ClassGraph convenience discovery, augmented by explicit registrations. Module inclusions select the sources to scan. |
 
 Start with `-DGUICEDEE_DISCOVERY_MODE=spi` once every annotation-driven application class is listed. An incomplete list cannot discover its own omissions. Register each handler, publisher, configuration class, and any class whose metadata is needed by a migrated consumer. A class also registers its own package's annotations; `packages()` adds package-only metadata. Registrations are deduplicated by class/package identity and collected once per process in provider sort order and class-name order. A failing discovery provider rejects startup; it does not silently fall back to scanning. Restart to change the registry.
 
@@ -51,7 +51,7 @@ Other integrations that still call raw `getScanResult()` need an adapter before 
 
 Framework adapters use `com.guicedee.client.utils.Discovery` for class annotations, method/field annotations, concrete implementations and repeatable class/package annotations. In scan mode it combines registered metadata with ClassGraph results; explicit package verticle metadata takes precedence over reconstructed scanner metadata.
 
-When using scanning, `IGuiceContext.registerModule(Main.class)` selects the actual application module/layer or classpath JAR/directory. Register companion roots where needed. The inject module's `SCAN_SCOPE.md` documents `GUICEDEE_SCAN_SCOPE=registered|application|all`; these settings do not turn scanning back on in SPI-only mode.
+When using scanning, register each named application module with `IGuiceContext.registerModule(Main.class)`. See the Inject module’s [module scan inclusions](../inject/SCAN_SCOPE.md) for registration, layers and launch defaults.
 
 ### Opt-in provider failure types
 

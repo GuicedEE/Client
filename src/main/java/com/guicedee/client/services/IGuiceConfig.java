@@ -174,20 +174,14 @@ public interface IGuiceConfig<J extends IGuiceConfig<J>> {
      */
     J setClasspathScanning(boolean classpathScanning);
 
-    /**
-     * Excludes modules and jars from scanning - may and may not make it faster depending on your pc
-     *
-     * @return is modules/jars are excluded from scans
-     */
-    boolean isExcludeModulesAndJars();
+    /** @deprecated Scan discovery always uses module inclusions. */
+    @Deprecated
+    default boolean isExcludeModulesAndJars() { return false; }
 
-    /**
-     * Excludes modules and jars from scanning - may and may not make it faster depending on your pc
-     *
-     * @param excludeModulesAndJars to exclude them
-     * @return J
-     */
-    J setExcludeModulesAndJars(boolean excludeModulesAndJars);
+    /** @deprecated Scan discovery always uses module inclusions. */
+    @Deprecated
+    @SuppressWarnings("unchecked")
+    default J setExcludeModulesAndJars(boolean excludeModulesAndJars) { return (J) this; }
 
     /**
      * Excludes paths from scanning - excellent for minizing path scanning on web application
@@ -238,20 +232,14 @@ public interface IGuiceConfig<J extends IGuiceConfig<J>> {
      */
     J setIgnoreClassVisibility(boolean ignoreClassVisibility);
 
-    /**
-     * Indicates whether module or jar inclusions should be honored when scanning.
-     *
-     * @return true when module and jar inclusions are enabled
-     */
-    boolean isIncludeModuleAndJars();
+    /** @deprecated Scan discovery always uses module inclusions. */
+    @Deprecated
+    default boolean isIncludeModuleAndJars() { return true; }
 
-    /**
-     * Enables module and jar inclusions for scanning (JDK 9 modules or JDK 8 jars).
-     *
-     * @param includeModuleAndJars true to include modules and jars
-     * @return this configuration
-     */
-    J setIncludeModuleAndJars(boolean includeModuleAndJars);
+    /** @deprecated Scan discovery always uses module inclusions. */
+    @Deprecated
+    @SuppressWarnings("unchecked")
+    default J setIncludeModuleAndJars(boolean includeModuleAndJars) { return (J) this; }
 
     /**
      * Method isPathScanning returns the pathScanning of this GuiceConfig object.

@@ -42,11 +42,13 @@ public interface IGuiceContext {
      */
     Map<String, IGuiceContext> contexts = new HashMap<>();
     /**
-     * Module names registered for scanning when filtering is enabled.
+     * Module names included in discovery.
      */
     Set<String> registerModuleForScanning = new LinkedHashSet<>();
-    /** Application-owned scan roots; retain the actual module layer or classpath location. */
+    /** Application classes registered for module scanning. */
     Set<Class<?>> scanRoots = new LinkedHashSet<>();
+    /** Keep the registered layer available across injectors for as long as its application owns it. */
+    Set<java.lang.Module> scanModules = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
     /**
      * Additional Guice modules to include during injector creation.
      */
@@ -132,6 +134,11 @@ public interface IGuiceContext {
      */
     Injector inject();
 
+    /** Injector used by member and instance lookups. Restarting a stopped context requires explicit injection. */
+    default Injector injectorForLookup() {
+        return inject();
+    }
+
     /** Non-starting lookup for infrastructure that must not bootstrap the application. */
     default java.util.Optional<Injector> existingInjector() {
         return java.util.Optional.empty();
@@ -165,13 +172,13 @@ public interface IGuiceContext {
             try {
                 instance = clazz.getDeclaredConstructor().newInstance();
                 if (!isNotInjectable(clazz)) {
-                    getContext().inject().injectMembers(instance);
+                    getContext().injectorForLookup().injectMembers(instance);
                 }
             } catch (Exception e) {
                 throw new RuntimeException(e);
             }
         } else {
-            instance = getContext().inject().getInstance(type);
+            instance = getContext().injectorForLookup().getInstance(type);
         }
         return instance;
     }
@@ -395,28 +402,32 @@ public interface IGuiceContext {
     boolean isBuildingInjector();
 
     /**
-     * Registers a Java module for scanning when filtering is enabled.
+     * Includes a resolved Java module in discovery.
      *
      * @param javaModuleName the module name from {@code module-info.java}
      */
     static void registerModule(String javaModuleName) {
         registerModuleForScanning.add(javaModuleName);
-        instance().getConfig().setIncludeModuleAndJars(true);
     }
 
     /**
-     * Registers the module containing an application class, or its exact JAR/directory
-     * on the classpath. Register companion application modules with their own anchor.
+     * Includes the named module and layer containing an application class.
      * Call before injection; a class literal does not initialize the application class.
      *
-     * @param applicationClass a class in the application module or classpath entry
+     * @param applicationClass a class in a named application module
      */
     static void registerModule(Class<?> applicationClass) {
         java.util.Objects.requireNonNull(applicationClass, "applicationClass");
+        registerModule(applicationClass.getModule());
         scanRoots.add(applicationClass);
-        if (applicationClass.getModule().isNamed())
-            registerModuleForScanning.add(applicationClass.getModule().getName());
-        instance().getConfig().setIncludeModuleAndJars(true);
+    }
+
+    /** Includes a resolved module from its owning layer. */
+    static void registerModule(java.lang.Module module) {
+        if (module.getLayer() == null)
+            throw new IllegalArgumentException("Scan root must belong to a named module in a layer: " + module);
+        scanModules.add(module);
+        registerModuleForScanning.add(module.getName());
     }
 
     /**
