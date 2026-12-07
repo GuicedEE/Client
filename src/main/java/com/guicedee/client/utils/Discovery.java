@@ -17,6 +17,8 @@ import java.util.function.Predicate;
 public final class Discovery {
     private Discovery() {}
 
+    private static volatile Registration registration = new Registration();
+
     /** Scanning remains the compatibility default; applications opt into complete SPI registration. */
     public static String mode() {
         String mode = Environment.getSystemPropertyOrEnvironment("GUICEDEE_DISCOVERY_MODE", "scan")
@@ -35,11 +37,17 @@ public final class Discovery {
         return isSpiOnly() ? null : IGuiceContext.instance().getScanResult();
     }
 
-    private static final class Registered {
-        static final List<Class<?>> CLASSES;
-        static final List<Package> PACKAGES;
+    private record Registered(List<Class<?>> classes, List<Package> packages) {}
 
-        static {
+    private static final class Registration {
+        private Registered entries;
+
+        synchronized Registered entries() {
+            if (entries == null) entries = load();
+            return entries;
+        }
+
+        private Registered load() {
             var providers = ServiceLoader.load(IGuiceDiscovery.class).stream()
                     .map(ServiceLoader.Provider::get)
                     .sorted(Comparator.comparingInt((IGuiceDiscovery p) -> p.sortOrder())
@@ -52,17 +60,21 @@ public final class Discovery {
                 packages.addAll(Objects.requireNonNull(provider.packages(), "discovery packages"));
             }
             classes.forEach(type -> packages.add(type.getPackage()));
-            CLASSES = List.copyOf(classes);
-            PACKAGES = List.copyOf(packages);
+            return new Registered(List.copyOf(classes), List.copyOf(packages));
         }
     }
 
+    /** Discards the discovery index when the Guice lifecycle ends. */
+    public static void clearRegistration() {
+        registration = new Registration();
+    }
+
     public static List<Class<?>> registeredClasses() {
-        return Registered.CLASSES;
+        return registration.entries().classes();
     }
 
     public static List<Package> registeredPackages() {
-        return Registered.PACKAGES;
+        return registration.entries().packages();
     }
 
     private static List<Class<?>> classes(Predicate<Class<?>> match, Function<ScanResult, ClassInfoList> scanQuery) {

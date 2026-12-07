@@ -9,15 +9,29 @@ import java.util.ServiceLoader;
 public final class JsonRepresentation {
     private JsonRepresentation() {}
 
+    private static volatile Provider provider = new Provider();
+
     private static final class Provider {
-        static final Optional<IJsonCodec> INSTANCE = ServiceLoader.load(IJsonCodec.class).stream()
-                .map(ServiceLoader.Provider::get)
-                .min(Comparator.comparingInt(IJsonCodec::sortOrder)
-                        .thenComparing(codec -> codec.getClass().getName()));
+        private Optional<IJsonCodec> instance;
+
+        synchronized Optional<IJsonCodec> find() {
+            if (instance == null) {
+                instance = ServiceLoader.load(IJsonCodec.class).stream()
+                        .map(ServiceLoader.Provider::get)
+                        .min(Comparator.comparingInt(IJsonCodec::sortOrder)
+                                .thenComparing(codec -> codec.getClass().getName()));
+            }
+            return instance;
+        }
+    }
+
+    /** Discards the selected codec when the Guice lifecycle ends. */
+    public static void clearProvider() {
+        provider = new Provider();
     }
 
     public static Optional<IJsonCodec> find() {
-        return Provider.INSTANCE;
+        return provider.find();
     }
 
     public static IJsonCodec require() {
