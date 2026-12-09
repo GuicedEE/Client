@@ -6,6 +6,8 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -95,6 +97,20 @@ class CallScopePropertiesTest {
 
         assertEquals(2, props.getTouches().size());
         assertEquals("new1", props.getTouches().getFirst());
+    }
+
+    @Test
+    void concurrentSubscriptionsCanRecordTouchesOnTheSameScope() {
+        var props = new CallScopeProperties();
+        var participants = IntStream.range(0, 8)
+                .mapToObj(worker -> CompletableFuture.runAsync(() -> {
+                    for (int touch = 0; touch < 1000; touch++) {
+                        props.getTouches().add("subscription");
+                    }
+                }))
+                .toArray(CompletableFuture[]::new);
+        CompletableFuture.allOf(participants).join();
+        assertEquals(8000, props.getTouches().size());
     }
 
     @Test

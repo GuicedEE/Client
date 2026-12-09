@@ -7,6 +7,7 @@ import lombok.experimental.Accessors;
 import java.io.Serial;
 import java.io.Serializable;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,5 +42,10 @@ public class CallScopeProperties implements Serializable {
     /**
      * Ordered list of locations where this scope was touched (creation, bounces, Uni starts).
      */
-    private List<String> touches = new ArrayList<>();
+    private List<String> touches = Collections.synchronizedList(new ArrayList<>());
+
+    public CallScopeProperties setTouches(List<String> touches) {
+        this.touches = Collections.synchronizedList(new ArrayList<>(touches));
+        return this;
+    }
 }
