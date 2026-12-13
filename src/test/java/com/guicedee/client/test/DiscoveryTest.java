@@ -127,6 +127,35 @@ public class DiscoveryTest {
         }
     }
 
+    @Test
+    void embeddedClientAcceptsOnlyItsRegisteredLayer() throws Exception {
+        var parent = ModuleLayer.boot();
+        var name = Discovery.class.getModule().getName();
+        var path = java.nio.file.Path.of(Discovery.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        var graph = parent.configuration().resolve(
+                java.lang.module.ModuleFinder.of(path), java.lang.module.ModuleFinder.of(), Set.of(name));
+        var child = parent.defineModulesWithOneLoader(graph, ClassLoader.getPlatformClassLoader());
+        var owner = child.findModule(name).orElseThrow();
+        var loader = child.findLoader(name);
+        var api = loader.loadClass("com.guicedee.client.IGuiceContext");
+        var discovery = loader.loadClass(Discovery.class.getName());
+        var select = discovery.getMethod("selectProcessConfigurationModule", Module.class);
+        var entry = System.clearProperty("jdk.module.main");
+        var configured = System.clearProperty("GUICEDEE_PROCESS_CONFIG_MODULE");
+        try {
+            api.getMethod("registerModule", String.class).invoke(null, name);
+            assertThrows(java.lang.reflect.InvocationTargetException.class, () -> select.invoke(null, owner));
+            api.getMethod("registerModule", Module.class).invoke(null, owner);
+            assertThrows(java.lang.reflect.InvocationTargetException.class,
+                    () -> select.invoke(null, Discovery.class.getModule()));
+            select.invoke(null, owner);
+            assertEquals(Optional.of(owner), discovery.getMethod("processConfigurationModule").invoke(null));
+        } finally {
+            if (entry != null) System.setProperty("jdk.module.main", entry);
+            if (configured != null) System.setProperty("GUICEDEE_PROCESS_CONFIG_MODULE", configured);
+        }
+    }
+
     private static void restore(String value) {
         if (value == null) System.clearProperty("GUICEDEE_DISCOVERY_MODE");
         else System.setProperty("GUICEDEE_DISCOVERY_MODE", value);

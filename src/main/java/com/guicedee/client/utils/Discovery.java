@@ -204,10 +204,12 @@ public final class Discovery {
 
     private static void requireRegisteredProcessRoot(Module owner) {
         if (!owner.isNamed()
-                || owner.getLayer() != ModuleLayer.boot()
+                || owner.getLayer() == null || owner.getLayer() != Discovery.class.getModule().getLayer()
                 || !Set.copyOf(IGuiceContext.registerModuleForScanning).equals(Set.of(owner.getName())))
             throw new IllegalStateException(
-                    "Process configuration requires one explicitly registered boot-layer module");
+                    "Process configuration requires one explicitly registered module in the client layer");
+        if (owner.getLayer() != ModuleLayer.boot() && !IGuiceContext.scanModules.contains(owner))
+            throw new IllegalStateException("Embedded process configuration requires an explicit module identity");
         String entry = System.getProperty("jdk.module.main");
         String configured = Environment.getSystemPropertyOrEnvironment("GUICEDEE_PROCESS_CONFIG_MODULE");
         if ((entry != null && !owner.getName().equals(entry))
@@ -235,8 +237,8 @@ public final class Discovery {
     /** Use only metadata declared by the exact boot-layer owner, not its dependency modules. */
     public static <A extends Annotation> Optional<A> processAnnotation(Class<A> annotation, Module owner) {
         Objects.requireNonNull(owner, "process configuration module");
-        if (!owner.isNamed() || owner.getLayer() != ModuleLayer.boot())
-            throw new IllegalArgumentException("Process configuration requires a named boot-layer module");
+        if (!owner.isNamed() || owner.getLayer() == null || owner.getLayer() != Discovery.class.getModule().getLayer())
+            throw new IllegalArgumentException("Process configuration requires a named module in the client layer");
         Set<AnnotatedElement> elements = new LinkedHashSet<>();
         registeredClasses().stream().filter(type -> type.getModule() == owner).forEach(elements::add);
         // A Package has no module accessor. Resolve its package-info through the exact owner.

@@ -211,3 +211,13 @@ Issues and pull requests are welcome.
 ## 📄 License
 
 [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0)
+
+### Embedded JPMS applications
+
+An embedded launcher may register its actual application module with
+`IGuiceContext.registerModule(Module)` and select it through
+`Discovery.selectProcessConfigurationModule` before startup. The application
+and client must share a layer. Child layers require the registered module
+identity, and selecting a different application or conflicting entry remains
+invalid. Set `GUICEDEE_LOG_DIRECTORY` per layer to keep rolling files separate.
+The default directory remains `logs`.

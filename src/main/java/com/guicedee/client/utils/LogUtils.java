@@ -265,7 +265,8 @@ public class LogUtils {
         LoggerContext context = (LoggerContext) LogManager.getContext(false); // Don't reinitialize
         Configuration config = context.getConfiguration();
 
-        String logFolderPath = Strings.isNullOrEmpty(baseLogFolder) ? "logs" : baseLogFolder; // Base folder for logs
+        String logFolderPath = Strings.isNullOrEmpty(baseLogFolder)
+                ? resolve("GUICEDEE_LOG_DIRECTORY", "logs") : baseLogFolder;
         String safeBase = sanitizeForWindows(name);
         String logFileName = safeBase + ".log";
 
@@ -376,7 +377,8 @@ public class LogUtils {
                 .withPattern(Strings.isNullOrEmpty(pattern) ? getPattern() : pattern)
                 .build();
 
-        String logFolderPath = Strings.isNullOrEmpty(baseLogFolder) ? "logs" : baseLogFolder; // Base folder for logs
+        String logFolderPath = Strings.isNullOrEmpty(baseLogFolder)
+                ? resolve("GUICEDEE_LOG_DIRECTORY", "logs") : baseLogFolder;
         String safeBase = sanitizeForWindows(name);
         String logFileName = safeBase + ".log";
 
