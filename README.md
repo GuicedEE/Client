@@ -221,3 +221,9 @@ and client must share a layer. Child layers require the registered module
 identity, and selecting a different application or conflicting entry remains
 invalid. Set `GUICEDEE_LOG_DIRECTORY` per layer to keep rolling files separate.
 The default directory remains `logs`.
+
+### CI analysis runtime
+
+SonarScanner uses the Java runtime already installed by CI to avoid a second
+runtime download. The scan still needs a valid SonarCloud token. Check the
+analysis step and snapshot publication separately from Maven verification.
