@@ -31,6 +31,10 @@
             <url>https://github.com/GedMarc</url>
         </developer>
     </developers>
+    <properties>
+        <!-- Surefire's late substitution also needs a value when coverage is inactive. -->
+        <argLine></argLine>
+    </properties>
     <dependencies>
         <dependency>
             <groupId>org.apache.logging.log4j</groupId>
@@ -116,6 +120,7 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
                     <argLine>
+                        @{argLine}
                         --add-opens com.guicedee.client/com.guicedee.client.scopes=com.guicedee.inject.client.test
                         --add-opens com.guicedee.client/com.guicedee.client.scopes.mutiny=com.guicedee.inject.client.test
                     </argLine>
