@@ -182,6 +182,15 @@ class CallScoperTest {
     }
 
     @Test
+    void setValuesOutsideScopeReportsMissingScope() throws Exception {
+        assertThrows(OutOfScopeException.class, () -> scoper.setValues(Map.of()));
+        runOnContext(() -> {
+            assertThrows(OutOfScopeException.class, () -> scoper.setValues(Map.of()));
+            assertNull(scoper.getValues());
+        });
+    }
+
+    @Test
     void scopeProviderCachesInstance() throws Exception {
         runOnContext(() -> {
             invokeScopeMapSetter(new java.util.HashMap<>());

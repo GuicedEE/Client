@@ -16,6 +16,7 @@ import java.util.Map;
  * Mutable properties carried across a {@link CallScope}.
  * <p>
  * Used to record scope provenance, additional metadata, and diagnostic touches.
+ * Serialization requires the configured property map, its keys, and its values to be serializable.
  */
 @CallScope
 @Getter
@@ -28,7 +29,9 @@ public class CallScopeProperties implements Serializable {
     /**
      * Creates new call scope properties with default values.
      */
-    public CallScopeProperties() {}
+    public CallScopeProperties() {
+        // Field initializers supply independent mutable state for each call.
+    }
 
     /**
      * The source of the call scope entry

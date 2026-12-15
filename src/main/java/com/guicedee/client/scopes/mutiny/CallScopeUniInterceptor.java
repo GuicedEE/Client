@@ -16,7 +16,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReferenceFieldUpdater;
+import java.util.concurrent.atomic.AtomicReference;
 import java.lang.ref.WeakReference;
 
 /**
@@ -28,7 +28,9 @@ public class CallScopeUniInterceptor implements UniInterceptor {
     /**
      * Creates a new call scope Uni interceptor.
      */
-    public CallScopeUniInterceptor() {}
+    public CallScopeUniInterceptor() {
+        // Mutiny discovers this stateless interceptor through ServiceLoader.
+    }
 
     private static final Key<CallScopeProperties> CALL_SCOPE_PROPERTIES_KEY = Key.get(CallScopeProperties.class);
 
@@ -42,7 +44,7 @@ public class CallScopeUniInterceptor implements UniInterceptor {
     @Override
     public <T> Uni<T> onUniCreation(Uni<T> uni) {
         // Avoid re-wrapping if this interceptor already produced the Uni instance
-        if (uni instanceof CallScopeAwareUni || INTERCEPTING.get()) {
+        if (uni instanceof CallScopeAwareUni || Boolean.TRUE.equals(INTERCEPTING.get())) {
             return uni;
         }
         INTERCEPTING.set(true);
@@ -55,13 +57,13 @@ public class CallScopeUniInterceptor implements UniInterceptor {
             Map<Key<?>, Object> snapshot = captureCallScope(callScoper);
             return new CallScopeAwareUni<>(uni, snapshot);
         } finally {
-            INTERCEPTING.set(false);
+            INTERCEPTING.remove();
         }
     }
 
     private record ResolvedScope(WeakReference<Injector> injector, WeakReference<CallScoper> scoper) {}
 
-    private static volatile ResolvedScope resolvedScope;
+    private static final AtomicReference<ResolvedScope> RESOLVED_SCOPE = new AtomicReference<>();
 
     private static CallScoper existingScoper() {
         var context = IGuiceContext.contexts.get("default");
@@ -69,7 +71,7 @@ public class CallScopeUniInterceptor implements UniInterceptor {
         // An existing injector may resolve its scope; Uni creation must never invoke inject().
         Injector injector = context.existingInjector().orElse(null);
         if (injector == null) return null;
-        ResolvedScope cached = resolvedScope;
+        ResolvedScope cached = RESOLVED_SCOPE.get();
         if (cached != null && cached.injector().get() == injector) {
             CallScoper scoper = cached.scoper().get();
             if (scoper != null) return scoper;
@@ -78,14 +80,12 @@ public class CallScopeUniInterceptor implements UniInterceptor {
         // Cache only singleton bindings. Custom unscoped providers retain their normal semantics.
         // Weak references must not retain an injector or a scoper across application restarts.
         if (Scopes.isSingleton(injector.getBinding(CallScoper.class))) {
-            resolvedScope = new ResolvedScope(new WeakReference<>(injector), new WeakReference<>(scoper));
+            RESOLVED_SCOPE.set(new ResolvedScope(new WeakReference<>(injector), new WeakReference<>(scoper)));
         }
         return scoper;
     }
 
-    // Retain only the Boolean guard on each thread. Removing it after every operator
-    // forces ThreadLocalMap to allocate another entry on the very next Uni.
-    private static final ThreadLocal<Boolean> INTERCEPTING = ThreadLocal.withInitial(() -> false);
+    private static final ThreadLocal<Boolean> INTERCEPTING = new ThreadLocal<>();
 
     /**
      * Captures the scoped values from the active call scope.
@@ -129,7 +129,7 @@ public class CallScopeUniInterceptor implements UniInterceptor {
          */
         @Override
         public void subscribe(UniSubscriber<? super T> subscriber) {
-            if (INTERCEPTING.get()) {
+            if (Boolean.TRUE.equals(INTERCEPTING.get())) {
                 AbstractUni.subscribe(upstream, subscriber);
                 return;
             }
@@ -147,30 +147,27 @@ public class CallScopeUniInterceptor implements UniInterceptor {
                     AbstractUni.subscribe(upstream, subscriber);
                     return;
                 }
-                boolean startedHere = false;
-
-                if (!callScoper.isStartedScope()) {
+                boolean startedHere = !callScoper.isStartedScope();
+                if (startedHere) {
                     callScoper.enter();
-                    startedHere = true;
-                    if (!capturedValues.isEmpty()) {
-                        callScoper.setValues(capturedValues);
-                    }
-                    recordTouch(callScoper, "uni-bounce@omitted");
                 }
 
                 ScopedUniSubscriber<T> scopedSubscriber =
                         new ScopedUniSubscriber<>(subscriber, callScoper, startedHere);
+                boolean subscribed = false;
                 try {
+                    if (startedHere) {
+                        if (!capturedValues.isEmpty()) callScoper.setValues(capturedValues);
+                        recordTouch(callScoper, "uni-bounce@omitted");
+                    }
                     recordTouch(callScoper, startedHere ? "uni-bounce@omitted" : "uni-subscribe@omitted");
                     AbstractUni.subscribe(upstream, scopedSubscriber);
-                } catch (Throwable t) {
-                    if (startedHere) {
-                        safeExit(callScoper);
-                    }
-                    throw t;
+                    subscribed = true;
+                } finally {
+                    if (!subscribed) scopedSubscriber.endScope();
                 }
             } finally {
-                INTERCEPTING.set(false);
+                INTERCEPTING.remove();
             }
         }
     }
@@ -205,12 +202,15 @@ public class CallScopeUniInterceptor implements UniInterceptor {
             ScopedUniSubscription wrapped =
                     new ScopedUniSubscription(subscription, startedScope ? this : null, subscriptionContext);
             this.subscription = wrapped;
+            boolean notified = false;
             try {
                 delegate.onSubscribe(wrapped);
-            } catch (Throwable t) {
-                wrapped.complete();
-                endScope();
-                throw t;
+                notified = true;
+            } finally {
+                if (!notified) {
+                    wrapped.complete();
+                    endScope();
+                }
             }
         }
 
@@ -267,20 +267,18 @@ public class CallScopeUniInterceptor implements UniInterceptor {
     private static final class ScopedUniSubscription implements UniSubscription {
         private record Pending(UniSubscription delegate, ScopedUniSubscriber<?> owner) {}
 
-        private static final AtomicReferenceFieldUpdater<ScopedUniSubscription, Pending> PENDING =
-                AtomicReferenceFieldUpdater.newUpdater(ScopedUniSubscription.class, Pending.class, "pending");
-        private volatile Pending pending;
+        private final AtomicReference<Pending> pending;
         private final io.vertx.core.Context subscriptionContext;
 
         private ScopedUniSubscription(
                 UniSubscription delegate, ScopedUniSubscriber<?> owner, io.vertx.core.Context subscriptionContext) {
-            this.pending = new Pending(delegate, owner);
+            this.pending = new AtomicReference<>(new Pending(delegate, owner));
             this.subscriptionContext = subscriptionContext;
         }
 
         private void complete() {
             // Downstream operators may retain this handle until their outer Uni finishes.
-            pending = null;
+            pending.set(null);
         }
 
         /**
@@ -290,7 +288,7 @@ public class CallScopeUniInterceptor implements UniInterceptor {
          */
         @Override
         public void request(long n) {
-            Pending current = pending;
+            Pending current = pending.get();
             if (current != null) current.delegate().request(n);
         }
 
@@ -300,7 +298,7 @@ public class CallScopeUniInterceptor implements UniInterceptor {
          */
         @Override
         public void cancel() {
-            Pending current = PENDING.getAndSet(this, null);
+            Pending current = pending.getAndSet(null);
             if (current == null) return;
             Runnable cancellation = () -> {
                 try {

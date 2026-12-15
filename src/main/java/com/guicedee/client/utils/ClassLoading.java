@@ -11,34 +11,16 @@ import java.util.Objects;
  * the application owns the classloaders used to turn that metadata into runtime classes.
  */
 public final class ClassLoading {
+    private static final String CLASS_INFO = "classInfo";
+
     private ClassLoading() {}
 
     /** Resolves registered application layers and boot modules, or the application's classloader. */
     public static Class<?> loadClass(ClassInfo classInfo) {
-        Objects.requireNonNull(classInfo, "classInfo");
+        Objects.requireNonNull(classInfo, CLASS_INFO);
         var moduleInfo = classInfo.getModuleInfo();
         if (moduleInfo != null && moduleInfo.getModuleReference() != null) {
-            java.util.Map<Module, ModuleLayer> owners = new java.util.LinkedHashMap<>();
-            for (Module module : IGuiceContext.scanModules) {
-                ModuleLayer layer = module.getLayer();
-                if (layer != null && matchesLayer(classInfo, layer))
-                    owners.put(layer.findModule(moduleInfo.getName()).orElseThrow(), layer);
-            }
-            if (matchesLayer(classInfo, ModuleLayer.boot()))
-                owners.put(ModuleLayer.boot().findModule(moduleInfo.getName()).orElseThrow(), ModuleLayer.boot());
-            if (owners.size() > 1)
-                throw new IllegalArgumentException("Ambiguous module layers for " + classInfo.getName()
-                        + "; use loadClassFromLayer(metadata, applicationLayer)");
-            if (owners.size() == 1)
-                return loadClassFromLayer(classInfo, owners.values().iterator().next());
-            // Preserve application-owned context loaders, but verify the resolved namespace.
-            Class<?> candidate = loadClass(classInfo, Thread.currentThread().getContextClassLoader());
-            ModuleLayer candidateLayer = candidate.getModule().getLayer();
-            if (candidateLayer != null
-                    && matchesLayer(classInfo, candidateLayer)
-                    && candidate.getModule().getName().equals(moduleInfo.getName())) return candidate;
-            throw new IllegalArgumentException("No registered layer owns " + classInfo.getName()
-                    + "; use registerModule(ApplicationClass.class) or loadClassFromLayer(metadata, applicationLayer)");
+            return loadModuleClass(classInfo, moduleInfo.getName());
         }
         ClassLoader loader = Thread.currentThread().getContextClassLoader();
         if (loader == null) {
@@ -47,9 +29,37 @@ public final class ClassLoading {
         return loadClass(classInfo, loader);
     }
 
+    private static Class<?> loadModuleClass(ClassInfo classInfo, String moduleName) {
+        java.util.Map<Module, ModuleLayer> owners = new java.util.LinkedHashMap<>();
+        for (Module module : IGuiceContext.scanModules) {
+            addMatchingLayer(classInfo, moduleName, module.getLayer(), owners);
+        }
+        addMatchingLayer(classInfo, moduleName, ModuleLayer.boot(), owners);
+        if (owners.size() > 1)
+            throw new IllegalArgumentException("Ambiguous module layers for " + classInfo.getName()
+                    + "; use loadClassFromLayer(metadata, applicationLayer)");
+        if (owners.size() == 1)
+            return loadClassFromLayer(classInfo, owners.values().iterator().next());
+        // The runtime class must belong to the namespace described by the metadata.
+        Class<?> candidate = loadClass(classInfo, Thread.currentThread().getContextClassLoader());
+        Module candidateModule = candidate.getModule();
+        if (candidateModule.getLayer() != null
+                && moduleName.equals(candidateModule.getName())
+                && matchesLayer(classInfo, candidateModule.getLayer())) return candidate;
+        throw new IllegalArgumentException("No registered layer owns " + classInfo.getName()
+                + "; use registerModule(ApplicationClass.class) or loadClassFromLayer(metadata, applicationLayer)");
+    }
+
+    private static void addMatchingLayer(
+            ClassInfo classInfo, String moduleName, ModuleLayer layer, java.util.Map<Module, ModuleLayer> owners) {
+        if (layer != null && matchesLayer(classInfo, layer)) {
+            owners.put(layer.findModule(moduleName).orElseThrow(), layer);
+        }
+    }
+
     /** Resolve metadata in its owning layer without initializing the class or consulting another namespace. */
     public static Class<?> loadClassFromLayer(ClassInfo classInfo, ModuleLayer layer) {
-        Objects.requireNonNull(classInfo, "classInfo");
+        Objects.requireNonNull(classInfo, CLASS_INFO);
         Objects.requireNonNull(layer, "layer");
         if (!matchesLayer(classInfo, layer))
             throw new IllegalArgumentException(
@@ -76,7 +86,7 @@ public final class ClassLoading {
 
     /** Use the same application-owned loader that was supplied to the scanner. */
     public static Class<?> loadClass(ClassInfo classInfo, ClassLoader loader) {
-        Objects.requireNonNull(classInfo, "classInfo");
+        Objects.requireNonNull(classInfo, CLASS_INFO);
         try {
             return Class.forName(classInfo.getName(), false, loader);
         } catch (ClassNotFoundException | LinkageError e) {

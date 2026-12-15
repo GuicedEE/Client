@@ -65,6 +65,16 @@ class CallScopeListenersTest {
                     assertEquals(2, Enter.calls.get());
                     assertEquals(2, Exit.calls.get());
                     assertFalse(scoper.isStartedScope());
+
+                    Enter.failing = true;
+                    assertThrows(AssertionError.class, scoper::enter);
+                    assertFalse(scoper.isStartedScope());
+                    Enter.failing = false;
+
+                    scoper.enter();
+                    Exit.failing = true;
+                    assertThrows(AssertionError.class, scoper::exit);
+                    assertFalse(scoper.isStartedScope());
                     result.complete(null);
                 } catch (Throwable failure) {
                     result.completeExceptionally(failure);
@@ -72,6 +82,8 @@ class CallScopeListenersTest {
             });
             result.get(5, TimeUnit.SECONDS);
         } finally {
+            Enter.failing = false;
+            Exit.failing = false;
             vertx.close().toCompletionStage().toCompletableFuture().get(5, TimeUnit.SECONDS);
             IGuiceContext.contexts.clear();
             IGuiceContext.contexts.putAll(previousContexts);
@@ -83,6 +95,7 @@ class CallScopeListenersTest {
     public static class Enter implements IOnCallScopeEnter<Enter> {
         static final AtomicInteger instances = new AtomicInteger();
         static final AtomicInteger calls = new AtomicInteger();
+        static boolean failing;
 
         public Enter() {
             instances.incrementAndGet();
@@ -90,6 +103,7 @@ class CallScopeListenersTest {
 
         @Override
         public void onScopeEnter(Scope scope) {
+            if (failing) throw new AssertionError("Scope entry listener failed");
             calls.incrementAndGet();
         }
     }
@@ -97,6 +111,7 @@ class CallScopeListenersTest {
     public static class Exit implements IOnCallScopeExit<Exit> {
         static final AtomicInteger instances = new AtomicInteger();
         static final AtomicInteger calls = new AtomicInteger();
+        static boolean failing;
 
         public Exit() {
             instances.incrementAndGet();
@@ -104,6 +119,7 @@ class CallScopeListenersTest {
 
         @Override
         public void onScopeExit() {
+            if (failing) throw new AssertionError("Scope exit listener failed");
             calls.incrementAndGet();
         }
     }

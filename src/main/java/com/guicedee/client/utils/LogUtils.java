@@ -30,6 +30,9 @@ import java.util.Set;
  * Logging helpers for configuring Log4j2 appenders in client applications.
  */
 public class LogUtils {
+    private static final String ROLLOVER_DATE_DIRECTORY = "/%d{yyyy-MM-dd}/";
+    private static final String ROLLOVER_SIZE = "100MB";
+    private static final String ROLLING_APPENDER_NAME = "RollingFile";
     private static final Set<String> names = new HashSet<>();
     private static final Map<String, ConsoleAppender> consoleAppenders = new HashMap<>();
     private static ManagedConsole managedConsole;
@@ -38,12 +41,12 @@ public class LogUtils {
         boolean isAttached(Configuration config) {
             return isAttachedConsole(config, stdout) && isAttachedConsole(config, stderr);
         }
-    }
 
-    private static boolean isAttachedConsole(Configuration config, ConsoleAppender appender) {
-        return appender.isStarted()
-                && config.getAppender(appender.getName()) == appender
-                && config.getRootLogger().getAppenders().get(appender.getName()) == appender;
+        private static boolean isAttachedConsole(Configuration config, ConsoleAppender appender) {
+            return appender.isStarted()
+                    && config.getAppender(appender.getName()) == appender
+                    && config.getRootLogger().getAppenders().get(appender.getName()) == appender;
+        }
     }
 
     /**
@@ -99,7 +102,7 @@ public class LogUtils {
         try {
             String v = com.guicedee.client.Environment.getSystemPropertyOrEnvironment(key, defaultValue);
             return Strings.isNullOrEmpty(v) ? defaultValue : v;
-        } catch (Throwable t) {
+        } catch (RuntimeException | LinkageError failure) {
             return defaultValue;
         }
     }
@@ -123,22 +126,14 @@ public class LogUtils {
     }
 
     private static boolean isCloud() {
-        // Lazy access to Environment to avoid circular init; refer by FQN
-        String v;
-        try {
-            v = com.guicedee.client.Environment.getSystemPropertyOrEnvironment("CLOUD", "false");
-        } catch (Throwable t) {
-            v = "false";
-        }
-        if (v == null) return false;
-        String s = v.trim().toLowerCase();
+        String s = resolve("CLOUD", "false").trim().toLowerCase(java.util.Locale.ROOT);
         return s.equals("true") || s.equals("1") || s.equals("yes") || s.equals("y") || s.equals("on");
     }
 
-    private static Layout<? extends Serializable> buildLayout(boolean highlighted) {
+    private static Layout<String> buildLayout(boolean highlighted) {
         if (isCloud()) {
             // JSON output for cloud-friendly ingestion
-            return jsonLayout(((LoggerContext) LogManager.getContext(false)).getConfiguration());
+            return buildJsonLayout(((LoggerContext) LogManager.getContext(false)).getConfiguration());
         }
         if (highlighted) {
             return PatternLayout.newBuilder()
@@ -151,6 +146,10 @@ public class LogUtils {
 
     /** Builds newline-delimited cloud JSON without Jackson 2. */
     public static Layout<? extends Serializable> jsonLayout(Configuration configuration) {
+        return buildJsonLayout(configuration);
+    }
+
+    private static Layout<String> buildJsonLayout(Configuration configuration) {
         return JsonTemplateLayout.newBuilder()
                 .setConfiguration(configuration)
                 .setEventTemplateUri("classpath:JsonLayout.json")
@@ -270,35 +269,25 @@ public class LogUtils {
         String safeBase = sanitizeForWindows(name);
         String logFileName = safeBase + ".log";
 
-        Layout<? extends Serializable> layout = buildLayout(false);
+        Layout<String> layout = buildLayout(false);
 
         RollingFileAppender rollingFileAppender = RollingFileAppender.newBuilder()
                 .withFileName(logFolderPath + "/" + logFileName)
-                .withFilePattern(logFolderPath + "/%d{yyyy-MM-dd}/" + logFileName + ".%i.gz")
+                .withFilePattern(logFolderPath + ROLLOVER_DATE_DIRECTORY + logFileName + ".%i.gz")
                 .withPolicy(CompositeTriggeringPolicy.createPolicy(
                         TimeBasedTriggeringPolicy.newBuilder()
                                 .withInterval(1)
                                 .withModulate(true)
                                 .build(),
-                        SizeBasedTriggeringPolicy.createPolicy("100MB")))
+                        SizeBasedTriggeringPolicy.createPolicy(ROLLOVER_SIZE)))
                 .withStrategy(DefaultRolloverStrategy.newBuilder()
                         // .withMax("7") // Keep 7 rollovers
                         .build())
                 .withLayout(layout)
-                .withName("RollingFile")
+                .withName(ROLLING_APPENDER_NAME)
                 .withAppend(true)
                 .build();
-        rollingFileAppender.start();
-
-        // Rollover on startup: back up existing active file once at initialization
-        try {
-            File activeFile = new File(logFolderPath + "/" + logFileName);
-            if (activeFile.exists() && activeFile.length() > 0) {
-                rollingFileAppender.getManager().rollover();
-            }
-        } catch (Throwable ignored) {
-            // Best-effort; ignore if rollover manager not available
-        }
+        startAndRollExistingFile(rollingFileAppender);
 
         // Add the rolling file appender to the configuration
         config.addAppender(rollingFileAppender);
@@ -321,35 +310,25 @@ public class LogUtils {
         String safeBase = sanitizeForWindows(name);
         String logFileName = safeBase + ".log";
 
-        Layout<? extends Serializable> layout = buildLayout(false);
+        Layout<String> layout = buildLayout(false);
 
         RollingFileAppender rollingFileAppender = RollingFileAppender.newBuilder()
                 .withFileName(logFolderPath + "/" + logFileName)
-                .withFilePattern(logFolderPath + "/%d{yyyy-MM-dd}/" + logFileName + ".%d{HH-mm-ss}.%i.gz")
+                .withFilePattern(logFolderPath + ROLLOVER_DATE_DIRECTORY + logFileName + ".%d{HH-mm-ss}.%i.gz")
                 .withPolicy(CompositeTriggeringPolicy.createPolicy(
                         TimeBasedTriggeringPolicy.newBuilder()
                                 .withInterval(1)
                                 .withModulate(true)
                                 .build(),
-                        SizeBasedTriggeringPolicy.createPolicy("100MB")))
+                        SizeBasedTriggeringPolicy.createPolicy(ROLLOVER_SIZE)))
                 .withStrategy(DefaultRolloverStrategy.newBuilder()
                         // .withMax("7") // Keep 7 rollovers
                         .build())
                 .withLayout(layout)
-                .withName("RollingFile")
+                .withName(ROLLING_APPENDER_NAME)
                 .withAppend(true)
                 .build();
-        rollingFileAppender.start();
-
-        // Rollover on startup: back up existing active file once at initialization
-        try {
-            File activeFile = new File(logFolderPath + "/" + logFileName);
-            if (activeFile.exists() && activeFile.length() > 0) {
-                rollingFileAppender.getManager().rollover();
-            }
-        } catch (Throwable ignored) {
-            // Best-effort; ignore if rollover manager not available
-        }
+        startAndRollExistingFile(rollingFileAppender);
 
         // Add the rolling file appender to the configuration
         config.addAppender(rollingFileAppender);
@@ -384,31 +363,21 @@ public class LogUtils {
 
         RollingFileAppender rollingFileAppender = RollingFileAppender.newBuilder()
                 .withFileName(logFolderPath + "/" + logFileName)
-                .withFilePattern(logFolderPath + "/%d{yyyy-MM-dd}/" + logFileName + "%i.gz")
+                .withFilePattern(logFolderPath + ROLLOVER_DATE_DIRECTORY + logFileName + "%i.gz")
                 .withPolicy(CompositeTriggeringPolicy.createPolicy(
                         TimeBasedTriggeringPolicy.newBuilder()
                                 .withInterval(1)
                                 .withModulate(true)
                                 .build(),
-                        SizeBasedTriggeringPolicy.createPolicy("100MB")))
+                        SizeBasedTriggeringPolicy.createPolicy(ROLLOVER_SIZE)))
                 .withStrategy(DefaultRolloverStrategy.newBuilder()
                         // .withMax("7") // Keep 7 rollovers
                         .build())
                 .withLayout(layout)
-                .withName("RollingFile" + name)
+                .withName(ROLLING_APPENDER_NAME + name)
                 .withAppend(true)
                 .build();
-        rollingFileAppender.start();
-
-        // Rollover on startup: back up existing active file once at initialization
-        try {
-            File activeFile = new File(logFolderPath + "/" + logFileName);
-            if (activeFile.exists() && activeFile.length() > 0) {
-                rollingFileAppender.getManager().rollover();
-            }
-        } catch (Throwable ignored) {
-            // Best-effort; ignore if rollover manager not available
-        }
+        startAndRollExistingFile(rollingFileAppender);
 
         // Add the rolling file appender to the configuration
         config.addAppender(rollingFileAppender);
@@ -420,7 +389,7 @@ public class LogUtils {
                 name, // Logger name
                 "false", // Include location (stack walk) - not needed, patterns use %c not %C/%L
                 new AppenderRef[] { // Appender references
-                    AppenderRef.createAppenderRef("RollingFile" + name, Level.DEBUG, null) // Attach appender
+                    AppenderRef.createAppenderRef(ROLLING_APPENDER_NAME + name, Level.DEBUG, null) // Attach appender
                 },
                 null, // Properties
                 config, // Configuration object
@@ -432,6 +401,18 @@ public class LogUtils {
         config.addLogger(name, specificLoggerConfig);
 
         return context.getLogger(name);
+    }
+
+    private static void startAndRollExistingFile(RollingFileAppender appender) {
+        appender.start();
+        try {
+            File activeFile = new File(appender.getFileName());
+            if (activeFile.isFile() && activeFile.length() > 0) {
+                appender.getManager().rollover();
+            }
+        } catch (RuntimeException failure) {
+            // The appender remains available if the startup rollover fails.
+        }
     }
 
     /**

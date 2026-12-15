@@ -32,15 +32,17 @@ public class CallScoper implements Scope {
     /**
      * Creates a new call scoper.
      */
-    public CallScoper() {}
+    public CallScoper() {
+        // Vert.x holds all per-call state.
+    }
 
-    private static final Provider<Object> SEEDED_KEY_PROVIDER = new Provider<Object>() {
-        public Object get() {
-            throw new IllegalStateException(
-                    "If you got here then it means that your code asked for scoped object which should have been"
-                            + " explicitly seeded in this scope by calling"
-                            + " SimpleScope.seed(), but was not.");
-        }
+    private static final String LOGGER_NAME = "CallScoper";
+
+    private static final Provider<Object> SEEDED_KEY_PROVIDER = () -> {
+        throw new IllegalStateException(
+                "If you got here then it means that your code asked for scoped object which should have been"
+                        + " explicitly seeded in this scope by calling"
+                        + " SimpleScope.seed(), but was not.");
     };
 
     @SuppressWarnings("unchecked")
@@ -68,7 +70,7 @@ public class CallScoper implements Scope {
     /**
      * Returns the scoped-values map from the current Vert.x context.
      *
-     * @throws IllegalStateException if no Vert.x context is available
+     * @return the scoped values, or null when there is no accessible scope
      */
     private static Map<Key<?>, Object> currentScopeMap() {
         Context ctx = vertxContext();
@@ -172,8 +174,7 @@ public class CallScoper implements Scope {
     public void enter() {
         if (currentScopeMap() != null) {
             enterDepth();
-            Logger.getLogger("CallScoper")
-                    .log(Level.FINEST, "A call scope is already active on this context - joining it.");
+            Logger.getLogger(LOGGER_NAME).log(Level.FINEST, "A call scope is already active on this context - joining it.");
         } else {
             setScopeMap(Maps.<Key<?>, Object>newHashMap());
             enterDepth();
@@ -181,14 +182,21 @@ public class CallScoper implements Scope {
             CallScopeProperties props = new CallScopeProperties();
             props.setSource(CallScopeSource.Unknown);
             seed(CallScopeProperties.class, props);
-            @SuppressWarnings("rawtypes")
-            Set<IOnCallScopeEnter> scopeEnters = scopeListeners(IOnCallScopeEnter.class);
-            for (IOnCallScopeEnter<?> scopeEnter : scopeEnters) {
-                try {
-                    scopeEnter.onScopeEnter(this);
-                } catch (Throwable T) {
-                    Logger.getLogger("CallScoper").log(Level.WARNING, "Exception on scope entry - " + scopeEnter, T);
+            boolean entered = false;
+            try {
+                @SuppressWarnings("rawtypes")
+                Set<IOnCallScopeEnter> scopeEnters = scopeListeners(IOnCallScopeEnter.class);
+                for (IOnCallScopeEnter<?> scopeEnter : scopeEnters) {
+                    try {
+                        scopeEnter.onScopeEnter(this);
+                    } catch (Exception failure) {
+                        Logger.getLogger(LOGGER_NAME)
+                                .log(Level.WARNING, failure, () -> "Exception on scope entry - " + scopeEnter);
+                    }
                 }
+                entered = true;
+            } finally {
+                if (!entered) setScopeMap(null);
             }
         }
     }
@@ -232,9 +240,14 @@ public class CallScoper implements Scope {
      * Copies the provided scoped values into the current scope.
      *
      * @param values the values to merge into this scope
+     * @throws OutOfScopeException if there is no active scope
      */
     public void setValues(Map<Key<?>, Object> values) {
-        currentScopeMap().putAll(values);
+        Map<Key<?>, Object> scopedValues = currentScopeMap();
+        if (scopedValues == null) {
+            throw new OutOfScopeException("Cannot set values outside of a scoping block");
+        }
+        scopedValues.putAll(values);
     }
 
     /**
@@ -249,15 +262,19 @@ public class CallScoper implements Scope {
             // another participant on this context is still inside the scope
             return;
         }
-        Set<IOnCallScopeExit> scopeExits = scopeListeners(IOnCallScopeExit.class);
-        for (IOnCallScopeExit<?> scopeExit : scopeExits) {
-            try {
-                scopeExit.onScopeExit();
-            } catch (Throwable T) {
-                Logger.getLogger("CallScoper").log(Level.WARNING, "Exception on call scope exit - " + scopeExit, T);
+        try {
+            Set<IOnCallScopeExit> scopeExits = scopeListeners(IOnCallScopeExit.class);
+            for (IOnCallScopeExit<?> scopeExit : scopeExits) {
+                try {
+                    scopeExit.onScopeExit();
+                } catch (Exception failure) {
+                    Logger.getLogger(LOGGER_NAME)
+                            .log(Level.WARNING, failure, () -> "Exception on call scope exit - " + scopeExit);
+                }
             }
+        } finally {
+            setScopeMap(null);
         }
-        setScopeMap(null);
     }
 
     private static <T extends Comparable<T>> Set<T> scopeListeners(Class<T> type) {
@@ -309,24 +326,17 @@ public class CallScoper implements Scope {
      * @return a scoped provider
      */
     public <T> Provider<T> scope(final Key<T> key, final Provider<T> unscoped) {
-        return new Provider<T>() {
-            public T get() {
-                Map<Key<?>, Object> scopedObjects = getScopedObjectMap(key);
-
-                @SuppressWarnings("unchecked")
-                T current = (T) scopedObjects.get(key);
-                if (current == null && !scopedObjects.containsKey(key)) {
-                    current = unscoped.get();
-
-                    // don't remember proxies; these exist only to serve circular dependencies
-                    if (Scopes.isCircularProxy(current)) {
-                        return current;
-                    }
-
+        return () -> {
+            Map<Key<?>, Object> scopedObjects = getScopedObjectMap(key);
+            @SuppressWarnings("unchecked")
+            T current = (T) scopedObjects.get(key);
+            if (current == null && !scopedObjects.containsKey(key)) {
+                current = unscoped.get();
+                if (!Scopes.isCircularProxy(current)) {
                     scopedObjects.put(key, current);
                 }
-                return current;
             }
+            return current;
         };
     }
 

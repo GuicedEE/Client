@@ -1,6 +1,7 @@
 package com.guicedee.client;
 
 import com.guicedee.client.utils.ClassLoading;
+import com.guicedee.client.utils.Discovery;
 
 import com.google.inject.Injector;
 import com.google.inject.Key;
@@ -14,7 +15,6 @@ import com.guicedee.client.services.lifecycle.IGuicePreStartup;
 import io.github.classgraph.ClassInfo;
 import io.github.classgraph.ScanResult;
 import io.vertx.core.Future;
-import lombok.Getter;
 import org.apache.logging.log4j.LogManager;
 
 import java.lang.annotation.Annotation;
@@ -25,6 +25,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.ServiceConfigurationError;
 import java.util.ServiceLoader;
 import java.util.Set;
 import java.util.TreeSet;
@@ -77,22 +78,19 @@ public interface IGuiceContext {
         System.setProperty("java.util.logging.manager", "org.apache.logging.log4j.jul.LogManager");
         System.setProperty(
                 "vertx.logger-delegate-factory-class-name", "io.vertx.core.logging.Log4j2LogDelegateFactory");
+        String defaultName = "default";
         if (contexts.isEmpty()) {
-            ServiceLoader<IGuiceProvider> load = ServiceLoader.load(IGuiceProvider.class);
-            for (IGuiceProvider iGuiceProvider : load) {
-                IGuiceContext iGuiceContext = iGuiceProvider.get();
-                // todo make this allow multiples for tests or something
-                contexts.put("default", iGuiceContext);
-                break;
-            }
+            ServiceLoader.load(IGuiceProvider.class)
+                    .findFirst()
+                    .ifPresent(provider -> contexts.put(defaultName, provider.get()));
         }
-        var out = contexts.get("default");
+        var out = contexts.get(defaultName);
         if (out == null) {
             try {
                 Class<?> guiceContextClass = Class.forName("com.guicedee.guicedinjection.GuiceContext");
                 Object instance = guiceContextClass.getMethod("instance").invoke(null);
                 if (instance instanceof IGuiceContext ctx) {
-                    contexts.put("default", ctx);
+                    contexts.put(defaultName, ctx);
                     ctx.getConfig()
                             .setClasspathScanning(true)
                             .setAnnotationScanning(true)
@@ -104,7 +102,7 @@ public interface IGuiceContext {
                 // Class.forName fallback failed
             }
             if (out == null) {
-                throw new RuntimeException(
+                throw new IllegalStateException(
                         "No Guice Contexts have been registered. Please add guiced.net:inject to the dependencies");
             }
         }
@@ -250,50 +248,49 @@ public interface IGuiceContext {
      * @return a sorted set of injected service instances
      */
     static <T extends Comparable<T>> Set<T> loaderToSet(ServiceLoader<T> loader) {
-        @SuppressWarnings("rawtypes")
-        Set<Class> loadeds = new HashSet<>();
-
-        String type = loader.toString();
-        type = type.replace("java.util.ServiceLoader[", "");
-        type = type.substring(0, type.length() - 1);
-        if (!loaderClasses.containsKey(type)) {
-            IGuiceConfig<?> config = getContext().getConfig();
-            if (config.isServiceLoadWithClassPath() && !com.guicedee.client.utils.Discovery.isSpiOnly()) {
-                for (ClassInfo classInfo : instance().getScanResult().getAllClassesImplementing(type)) {
-                    Class<T> load = (Class<T>) ClassLoading.loadClass(classInfo);
-                    loadeds.add(load);
-                }
-            }
-            for (ServiceLoader.Provider<T> provider : loader.stream().toList()) {
-                try {
-                    T newInstance = provider.get();
-                    loadeds.add(newInstance.getClass());
-                } catch (NoClassDefFoundError e) {
-                    LogManager.getLogger(IGuiceContext.class)
-                            .debug(
-                                    "❌ Provider not found to provide instance of '{}' to TreeSet: {}",
-                                    type,
-                                    e.getMessage(),
-                                    e);
-                } catch (Throwable T) {
-                    LogManager.getLogger(IGuiceContext.class)
-                            .error("❌ Failed to provide instance of '{}' to TreeSet: {}", type, T.getMessage(), T);
-                }
-            }
-            loaderClasses.put(type, loadeds);
-        }
-
+        String type = serviceTypeName(loader);
         Set<T> outcomes = new TreeSet<>();
-        for (Class<?> aClass : loaderClasses.get(type)) {
+        for (Class<?> implementation : serviceClasses(loader, type)) {
             try {
-                //noinspection unchecked
-                outcomes.add((T) IGuiceContext.get(aClass));
-            } catch (Throwable t) {
+                @SuppressWarnings("unchecked")
+                T service = (T) IGuiceContext.get(implementation);
+                outcomes.add(service);
+            } catch (RuntimeException | ServiceConfigurationError | LinkageError failure) {
                 LogManager.getLogger(IGuiceContext.class)
-                        .error("❌ Failed to provide instance of '{}' to TreeSet: {}", type, t.getMessage(), t);
+                        .error("❌ Failed to provide instance of '{}' to TreeSet: {}", type, failure.getMessage(), failure);
             }
         }
         return outcomes;
+    }
+
+    private static String serviceTypeName(ServiceLoader<?> loader) {
+        String type = loader.toString().replace("java.util.ServiceLoader[", "");
+        return type.substring(0, type.length() - 1);
+    }
+
+    private static <T> Set<Class> serviceClasses(ServiceLoader<T> loader, String type) {
+        Set<Class> cached = loaderClasses.get(type);
+        if (cached != null) return cached;
+        Set<Class> implementations = new HashSet<>();
+        IGuiceConfig<?> config = getContext().getConfig();
+        if (config.isServiceLoadWithClassPath() && !Discovery.isSpiOnly()) {
+            for (ClassInfo classInfo : instance().getScanResult().getAllClassesImplementing(type)) {
+                implementations.add(ClassLoading.loadClass(classInfo));
+            }
+        }
+        for (ServiceLoader.Provider<T> provider : loader.stream().toList()) {
+            try {
+                implementations.add(provider.get().getClass());
+            } catch (NoClassDefFoundError failure) {
+                LogManager.getLogger(IGuiceContext.class)
+                        .debug("❌ Provider not found for '{}': {}", type, failure.getMessage(), failure);
+            } catch (RuntimeException | ServiceConfigurationError | LinkageError failure) {
+                LogManager.getLogger(IGuiceContext.class)
+                        .error("❌ Failed to load provider for '{}': {}", type, failure.getMessage(), failure);
+            }
+        }
+        loaderClasses.put(type, implementations);
+        return implementations;
     }
 
     /**
@@ -319,10 +316,10 @@ public interface IGuiceContext {
             } catch (NoClassDefFoundError e) {
                 LogManager.getLogger(IGuiceContext.class)
                         .debug("❌ Provider not found to provide instance of '{}' to Set: {}", type, e.getMessage(), e);
-            } catch (Throwable T) {
-                SpiFailureDiagnostic.emit(type, provider, T);
+            } catch (RuntimeException | ServiceConfigurationError | LinkageError failure) {
+                SpiFailureDiagnostic.emit(type, provider, failure);
                 LogManager.getLogger(IGuiceContext.class)
-                        .error("❌ Cannot load services for '{}': {}", type, T.getMessage(), T);
+                        .error("❌ Cannot load services for '{}': {}", type, failure.getMessage(), failure);
             }
         }
         return output;
@@ -335,41 +332,9 @@ public interface IGuiceContext {
      * @param <T>    the service type
      * @return the set of implementation classes
      */
+    @SuppressWarnings("unchecked")
     static <T extends Comparable<T>> Set<Class<T>> loadClassSet(ServiceLoader<T> loader) {
-        String type = loader.toString();
-        type = type.replace("java.util.ServiceLoader[", "");
-        type = type.substring(0, type.length() - 1);
-
-        if (!loaderClasses.containsKey(type)) {
-            Set<Class> loadeds = new HashSet<>();
-            IGuiceConfig<?> config = getContext().getConfig();
-            if (config.isServiceLoadWithClassPath() && !com.guicedee.client.utils.Discovery.isSpiOnly()) {
-                for (ClassInfo classInfo : instance().getScanResult().getAllClassesImplementing(type)) {
-                    @SuppressWarnings("unchecked")
-                    Class<T> load = (Class<T>) ClassLoading.loadClass(classInfo);
-                    loadeds.add(load);
-                }
-            } else {
-            }
-
-            for (ServiceLoader.Provider<T> provider : loader.stream().toList()) {
-                try {
-                    T newInstance = provider.get();
-                    //noinspection unchecked
-                    Class<T> implementationClass = (Class<T>) newInstance.getClass();
-                    loadeds.add(implementationClass);
-                } catch (Throwable T) {
-                    LogManager.getLogger(IGuiceContext.class)
-                            .error("❌ Failed to provide instance of '{}' to TreeSet: {}", type, T.getMessage(), T);
-                }
-            }
-
-            loaderClasses.put(type, loadeds);
-        }
-
-        //noinspection unchecked
-        Set<Class<T>> result = (Set) loaderClasses.get(type);
-        return result;
+        return (Set) serviceClasses(loader, serviceTypeName(loader));
     }
 
     /**

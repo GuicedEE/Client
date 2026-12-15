@@ -5,6 +5,9 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.*;
 import java.util.*;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.*;
 
 class DotEnvPrecedenceTest {
@@ -62,6 +65,66 @@ class DotEnvPrecedenceTest {
         assertNull(System.getProperty(KEY));
         System.setProperty(KEY, "explicit");
         assertEquals("explicit", Environment.getProperty(KEY, "second"));
+    }
+
+    @Test
+    void lookupKeepsItsSnapshotWhileAnotherThreadReloads() throws Exception {
+        Files.writeString(child.resolve(".env"), KEY + "=shared\n");
+        Files.writeString(child.resolve(".env.local"), KEY + "=before\n");
+        Environment.reloadDotEnv();
+        Files.writeString(child.resolve(".env.local"), KEY + "=after\n");
+
+        CountDownLatch lookupStarted = new CountDownLatch(1);
+        CountDownLatch reloadStarted = new CountDownLatch(1);
+        CountDownLatch resumeLookup = new CountDownLatch(1);
+        CountDownLatch resumeReload = new CountDownLatch(1);
+        Properties gated = new Properties() {
+            @Override
+            public String getProperty(String name) {
+                if (KEY.equals(name) && lookupStarted.getCount() > 0) {
+                    lookupStarted.countDown();
+                    await(resumeLookup);
+                }
+                return super.getProperty(name);
+            }
+
+            @Override
+            public String getProperty(String name, String fallback) {
+                if ("user.dir".equals(name) && reloadStarted.getCount() > 0) {
+                    reloadStarted.countDown();
+                    await(resumeReload);
+                }
+                return super.getProperty(name, fallback);
+            }
+        };
+        gated.putAll(System.getProperties());
+        System.setProperties(gated);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            try {
+                var lookup = executor.submit(() -> Environment.getSystemPropertyOrEnvironment(KEY));
+                await(lookupStarted);
+                var reload = executor.submit(Environment::reloadDotEnv);
+                await(reloadStarted);
+
+                resumeLookup.countDown();
+                assertEquals("before", lookup.get(5, TimeUnit.SECONDS));
+                resumeReload.countDown();
+                reload.get(5, TimeUnit.SECONDS);
+                assertEquals("after", Environment.getSystemPropertyOrEnvironment(KEY));
+            } finally {
+                resumeLookup.countDown();
+                resumeReload.countDown();
+            }
+        }
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            assertTrue(latch.await(5, TimeUnit.SECONDS), "Concurrent environment operation did not reach its checkpoint");
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            fail("Interrupted while waiting for the environment operation", interrupted);
+        }
     }
 
     @Test

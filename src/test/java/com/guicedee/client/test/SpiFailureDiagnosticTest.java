@@ -50,6 +50,15 @@ public class SpiFailureDiagnosticTest {
     }
 
     @Test
+    void validatesLongOriginNamesWithoutChangingProviderLoading() {
+        String className = "a." + "b.".repeat(98) + "cd";
+        String pair = SERVICE + "/" + PROVIDER + ";";
+        assertEquals(1, load(pair + className + "#method").size());
+        assertTrue(load(pair + className + "x#method").isEmpty());
+        assertTrue(load(pair + "a." + "b.".repeat(98) + "#method").isEmpty());
+    }
+
+    @Test
     void unsafeThrowableTraversalFailsClosedAndDoesNotBlockHealthyProvider() {
         assertTrue(load(SERVICE + "/" + OtherProvider.class.getName()).isEmpty());
     }

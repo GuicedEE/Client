@@ -1,7 +1,10 @@
 package com.guicedee.client;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
+import java.util.ServiceConfigurationError;
 import java.util.ServiceLoader;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -13,7 +16,7 @@ final class SpiFailureDiagnostic {
     private static final int MAX_CAUSES = 4;
     private static final int MAX_FRAMES = 12;
     private static final int MAX_LABEL_LENGTH = 200;
-    private static final Pattern CLASS = Pattern.compile("[A-Za-z_$][A-Za-z0-9_$]*(?:\\.[A-Za-z_$][A-Za-z0-9_$]*)+");
+    private static final Pattern CLASS = Pattern.compile("[A-Za-z_$][A-Za-z0-9_$]*(?:\\.[A-Za-z_$][A-Za-z0-9_$]*)++");
     private static final Pattern METHOD = Pattern.compile("[A-Za-z_$][A-Za-z0-9_$]*|<init>|<clinit>");
 
     private SpiFailureDiagnostic() {}
@@ -25,9 +28,9 @@ final class SpiFailureDiagnostic {
             if (filter == null || !("java.util.ServiceLoader[" + filter.spi + "]").equals(loaderIdentity)) return;
             String actual = provider.type().getName();
             if (!filter.provider.equals(actual)) return;
-            String record = record(filter, actual, failure);
-            if (record != null) System.err.println(record);
-        } catch (Throwable ignored) {
+            String diagnostic = format(filter, actual, failure);
+            if (diagnostic != null) System.err.println(diagnostic);
+        } catch (RuntimeException | LinkageError | ServiceConfigurationError ignored) {
             // This optional diagnostic must not affect discovery or the original failure handling.
         }
     }
@@ -54,34 +57,35 @@ final class SpiFailureDiagnostic {
         return new Filter(pair[0], pair[1], origins);
     }
 
-    private static String record(Filter filter, String provider, Throwable failure) {
+    private static String format(Filter filter, String provider, Throwable failure) {
         var causes = new ArrayList<String>(MAX_CAUSES);
         var origins = new LinkedHashSet<String>();
-        var seen = new Throwable[MAX_CAUSES];
-        int visited = 0;
-        for (Throwable current = failure; current != null && visited < MAX_CAUSES; ) {
-            for (int i = 0; i < visited; i++) {
-                if (seen[i] == current) return null;
-            }
-            seen[visited++] = current;
+        Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        Throwable current = failure;
+        while (current != null) {
+            if (!seen.add(current)) return null;
             String type = current.getClass().getName();
             causes.add(classLabel(type) ? type : "other");
             if (!filter.origins.isEmpty()) {
-                StackTraceElement[] stack = current.getStackTrace();
-                for (int i = 0; i < Math.min(MAX_FRAMES, stack.length); i++) {
-                    String label = stack[i].getClassName() + "#" + stack[i].getMethodName();
-                    if (filter.origins.contains(label)) {
-                        origins.add(label);
-                        break;
-                    }
-                }
+                collectOrigin(current.getStackTrace(), filter.origins, origins);
             }
-            current = visited < MAX_CAUSES ? current.getCause() : null;
+            if (causes.size() == MAX_CAUSES) break;
+            current = current.getCause();
         }
         if (causes.isEmpty()) return null;
         return "guicedee-spi-provider-failure spi=" + filter.spi + " provider=" + provider
                 + " causeTypes=" + String.join(",", causes)
                 + " origins=" + (origins.isEmpty() ? "none" : String.join(",", origins));
+    }
+
+    private static void collectOrigin(StackTraceElement[] stack, Set<String> allowed, Set<String> origins) {
+        for (int i = 0; i < Math.min(MAX_FRAMES, stack.length); i++) {
+            String label = stack[i].getClassName() + "#" + stack[i].getMethodName();
+            if (allowed.contains(label)) {
+                origins.add(label);
+                return;
+            }
+        }
     }
 
     private static boolean classLabel(String value) {

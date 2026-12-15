@@ -17,6 +17,7 @@
 package com.guicedee.client.services.lifecycle;
 
 import com.guicedee.client.IGuiceContext;
+import io.vertx.core.Completable;
 import com.guicedee.client.services.IDefaultService;
 import io.smallrye.mutiny.Uni;
 import io.vertx.core.Future;
@@ -69,9 +70,7 @@ public interface IGuicePostStartup<J extends IGuicePostStartup<J>> extends IDefa
     default Future<Boolean> execute(Callable<Boolean> callable, boolean grouped) {
         Promise<Boolean> promise = Promise.promise();
         var executor = getVertx().createSharedWorkerExecutor("startup.worker.pool");
-        executor.executeBlocking(callable, grouped).onComplete(((result, failure) -> {
-            promise.complete(result, failure);
-        }));
+        executor.executeBlocking(callable, grouped).onComplete((Completable<Boolean>) promise::complete);
         return promise.future();
     }
 

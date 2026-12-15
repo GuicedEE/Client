@@ -7,6 +7,7 @@ import io.smallrye.mutiny.infrastructure.Infrastructure;
 import lombok.extern.log4j.Log4j2;
 
 import java.util.List;
+import java.util.ServiceConfigurationError;
 
 /**
  * Pre-startup hook that configures scanning defaults and reloads Mutiny interceptors.
@@ -21,7 +22,9 @@ public class GuicedEEClientStartup implements IGuicePreStartup<GuicedEEClientSta
     /**
      * Creates a new pre-startup hook for client initialization.
      */
-    public GuicedEEClientStartup() {}
+    public GuicedEEClientStartup() {
+        // ServiceLoader instantiates this hook before invoking onStartup.
+    }
 
     /**
      * Configures the Guiced client scanning defaults and reloads Mutiny interceptors.
@@ -45,8 +48,8 @@ public class GuicedEEClientStartup implements IGuicePreStartup<GuicedEEClientSta
             log.trace("🔄 Reloading Mutiny Uni interceptors");
             Infrastructure.reloadUniInterceptors();
             log.trace("✅ Guiced Client initialized successfully");
-        } catch (Throwable T) {
-            log.error("❌ No Guice Client Instantiation Found: {}", T.getMessage(), T);
+        } catch (RuntimeException | ServiceConfigurationError | LinkageError failure) {
+            log.error("❌ No Guice Client Instantiation Found: {}", failure.getMessage(), failure);
             log.error("💥 Please add guiced-injection to the classpath to resolve this issue");
         }
         log.trace("📤 Returning startup result");

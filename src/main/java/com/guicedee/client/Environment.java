@@ -13,7 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Convenience helpers for resolving environment variables and system properties.
@@ -31,14 +31,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @Log4j2
 public class Environment {
 
-    /** Parsed entries from {@code .env} file. */
-    private static volatile Map<String, String> dotEnvEntries = Collections.emptyMap();
-    /** Parsed entries from {@code .env.local} file (overrides .env). */
-    private static volatile Map<String, String> dotEnvLocalEntries = Collections.emptyMap();
-    /** Whether dot-env files have been loaded. */
-    private static final AtomicBoolean dotEnvLoaded = new AtomicBoolean(false);
+    private record DotEnv(Map<String, String> shared, Map<String, String> local) {}
+
+    private static final AtomicReference<DotEnv> DOT_ENV = new AtomicReference<>();
     /** Application annotation defaults, registered before any bootstrap settings are read. */
-    private static volatile Map<String, String> applicationDefaults = Collections.emptyMap();
+    private static final AtomicReference<Map<String, String>> APPLICATION_DEFAULTS =
+            new AtomicReference<>(Collections.emptyMap());
 
     /**
      * Registers bootstrap and application-specific annotation defaults without resolving or
@@ -50,7 +48,7 @@ public class Environment {
         Map<String, String> defaults = new LinkedHashMap<>();
         collectApplicationDefaults(applicationClass.getPackage(), defaults);
         collectApplicationDefaults(applicationClass, defaults);
-        applicationDefaults = Map.copyOf(defaults);
+        APPLICATION_DEFAULTS.set(Map.copyOf(defaults));
     }
 
     private static void collectApplicationDefaults(
@@ -111,7 +109,8 @@ public class Environment {
      */
     public static String getSystemPropertyOrEnvironment(String name, String defaultValue) {
         String value = getConfiguredValue(name);
-        return value != null ? value : resolveAnnotationValue(defaultValue != null ? defaultValue : "");
+        if (value != null) return value;
+        return resolveAnnotationValue(Objects.requireNonNullElse(defaultValue, ""));
     }
 
     /**
@@ -173,7 +172,7 @@ public class Environment {
     private static String getConfiguredValue(String name) {
         String value = getExternalSystemPropertyOrEnvironment(name);
         if (value != null) return resolvePlaceholders(value);
-        String annotated = getDotEnvValue(name, applicationDefaults);
+        String annotated = getDotEnvValue(name, APPLICATION_DEFAULTS.get());
         return annotated != null ? resolveAnnotationValue(annotated) : null;
     }
 
@@ -216,30 +215,7 @@ public class Environment {
                 break;
             }
 
-            String placeholder = value.substring(start + 2, end);
-            String defaultValue = null;
-
-            int defaultIdx = placeholder.indexOf(":-");
-            int separatorLength = 2;
-            if (defaultIdx == -1) {
-                defaultIdx = placeholder.indexOf(":");
-                separatorLength = 1;
-            }
-            if (defaultIdx != -1) {
-                defaultValue = placeholder.substring(defaultIdx + separatorLength);
-                placeholder = placeholder.substring(0, defaultIdx);
-            }
-
-            if (placeholder.startsWith("env.")) {
-                placeholder = placeholder.substring(4);
-            }
-
-            String resolvedValue = getRawSystemPropertyOrEnvironment(placeholder);
-            if (resolvedValue == null || resolvedValue.isEmpty()) {
-                resolvedValue = defaultValue != null ? defaultValue : "${" + placeholder + "}";
-            }
-
-            result.append(resolvedValue);
+            result.append(resolvePlaceholder(value.substring(start + 2, end)));
             lastPos = end + 1;
             start = value.indexOf("${", lastPos);
         }
@@ -248,29 +224,49 @@ public class Environment {
         return result.toString();
     }
 
+    private static String resolvePlaceholder(String placeholder) {
+        int separator = placeholder.indexOf(":-");
+        int separatorLength = 2;
+        if (separator == -1) {
+            separator = placeholder.indexOf(':');
+            separatorLength = 1;
+        }
+        String fallback = null;
+        if (separator != -1) {
+            fallback = placeholder.substring(separator + separatorLength);
+            placeholder = placeholder.substring(0, separator);
+        }
+        String name = placeholder.startsWith("env.") ? placeholder.substring(4) : placeholder;
+        String value = getRawSystemPropertyOrEnvironment(name);
+        if (value != null && !value.isEmpty()) return value;
+        return fallback != null ? fallback : "${" + name + "}";
+    }
+
     private static int findMatchingEnd(String value, int start) {
         int depth = 0;
-        for (int i = start; i < value.length(); i++) {
+        int i = start;
+        while (i < value.length()) {
             if (value.startsWith("${", i)) {
                 depth++;
-                i++; // skip {
+                i++;
             } else if (value.charAt(i) == '}') {
                 depth--;
                 if (depth == 0) {
                     return i;
                 }
             }
+            i++;
         }
         return -1;
     }
 
     private static String getRawSystemPropertyOrEnvironment(String name) {
         String value = getExternalSystemPropertyOrEnvironment(name);
-        return value != null ? value : getDotEnvValue(name, applicationDefaults);
+        return value != null ? value : getDotEnvValue(name, APPLICATION_DEFAULTS.get());
     }
 
     private static String getExternalSystemPropertyOrEnvironment(String name) {
-        ensureDotEnvLoaded();
+        DotEnv dotEnv = dotEnv();
 
         if (System.getProperty(name) != null) {
             return System.getProperty(name);
@@ -283,11 +279,11 @@ public class Environment {
             return System.getenv(envName);
         }
         // Check .env.local then .env
-        String localValue = getDotEnvValue(name, dotEnvLocalEntries);
+        String localValue = getDotEnvValue(name, dotEnv.local());
         if (localValue != null) {
             return localValue;
         }
-        return getDotEnvValue(name, dotEnvEntries);
+        return getDotEnvValue(name, dotEnv.shared());
     }
 
     // ─── Dot-env file support ────────────────────────────────────────────────────
@@ -315,15 +311,22 @@ public class Environment {
      * may differ from the module directory).
      * Thread-safe — files are loaded at most once.
      */
-    private static synchronized void ensureDotEnvLoaded() {
-        if (dotEnvLoaded.get()) return;
+    private static DotEnv dotEnv() {
+        DotEnv loaded = DOT_ENV.get();
+        return loaded != null ? loaded : loadDotEnvIfAbsent();
+    }
+
+    private static synchronized DotEnv loadDotEnvIfAbsent() {
+        DotEnv loaded = DOT_ENV.get();
+        return loaded != null ? loaded : loadDotEnv();
+    }
+
+    private static DotEnv loadDotEnv() {
         Path cwd = Path.of(System.getProperty("user.dir", ".")).toAbsolutePath().normalize();
         Map<String, String> shared = loadNearestDotEnv(cwd, ".env");
         Map<String, String> local = loadNearestDotEnv(cwd, ".env.local");
-        dotEnvEntries = shared;
-        dotEnvLocalEntries = local;
-        // Publish only after both maps are available; concurrent lookups cannot see partial state.
-        dotEnvLoaded.set(true);
+        DotEnv loaded = new DotEnv(shared, local);
+        DOT_ENV.set(loaded);
         if (!shared.isEmpty() || !local.isEmpty()) {
             log.info(
                     "Loaded dot-env files: .env={} entries, .env.local={} entries (cwd: {})",
@@ -331,6 +334,7 @@ public class Environment {
                     local.size(),
                     cwd);
         }
+        return loaded;
     }
 
     private static Map<String, String> loadNearestDotEnv(Path cwd, String filename) {
@@ -371,36 +375,10 @@ public class Environment {
             String line;
             while ((line = reader.readLine()) != null) {
                 line = line.trim();
-                // Skip empty lines and comments
                 if (line.isEmpty() || line.startsWith("#")) {
                     continue;
                 }
-                // Strip optional 'export ' prefix
-                if (line.startsWith("export ")) {
-                    line = line.substring(7).trim();
-                }
-                int eqIdx = line.indexOf('=');
-                if (eqIdx <= 0) {
-                    continue;
-                }
-                String key = line.substring(0, eqIdx).trim();
-                String value = line.substring(eqIdx + 1).trim();
-
-                // Unquote if wrapped in matching quotes
-                if (value.length() >= 2) {
-                    char first = value.charAt(0);
-                    char last = value.charAt(value.length() - 1);
-                    if ((first == '"' && last == '"') || (first == '\'' && last == '\'')) {
-                        value = value.substring(1, value.length() - 1);
-                    } else {
-                        // Strip inline comments for unquoted values
-                        int commentIdx = value.indexOf(" #");
-                        if (commentIdx > 0) {
-                            value = value.substring(0, commentIdx).trim();
-                        }
-                    }
-                }
-                entries.put(key, value);
+                addDotEnvEntry(entries, line);
             }
             log.debug("📄 Parsed {} entries from {}", entries.size(), path.getFileName());
         } catch (IOException e) {
@@ -409,29 +387,45 @@ public class Environment {
         return Collections.unmodifiableMap(entries);
     }
 
+    private static void addDotEnvEntry(Map<String, String> entries, String line) {
+        if (line.startsWith("export ")) {
+            line = line.substring(7).trim();
+        }
+        int separator = line.indexOf('=');
+        if (separator <= 0) return;
+        String key = line.substring(0, separator).trim();
+        String value = line.substring(separator + 1).trim();
+        entries.put(key, parseDotEnvValue(value));
+    }
+
+    private static String parseDotEnvValue(String value) {
+        if (value.length() < 2) return value;
+        char first = value.charAt(0);
+        if ((first == '"' || first == '\'') && first == value.charAt(value.length() - 1)) {
+            return value.substring(1, value.length() - 1);
+        }
+        int comment = value.indexOf(" #");
+        return comment > 0 ? value.substring(0, comment).trim() : value;
+    }
+
     /**
      * Forces a reload of dot-env files. Useful after changing the working directory or in tests.
      */
     public static synchronized void reloadDotEnv() {
-        dotEnvLoaded.set(false);
-        dotEnvEntries = Collections.emptyMap();
-        dotEnvLocalEntries = Collections.emptyMap();
-        ensureDotEnvLoaded();
+        loadDotEnv();
     }
 
     /**
      * Returns all entries loaded from the {@code .env} file (unmodifiable).
      */
     public static Map<String, String> getDotEnvEntries() {
-        ensureDotEnvLoaded();
-        return dotEnvEntries;
+        return dotEnv().shared();
     }
 
     /**
      * Returns all entries loaded from the {@code .env.local} file (unmodifiable).
      */
     public static Map<String, String> getDotEnvLocalEntries() {
-        ensureDotEnvLoaded();
-        return dotEnvLocalEntries;
+        return dotEnv().local();
     }
 }

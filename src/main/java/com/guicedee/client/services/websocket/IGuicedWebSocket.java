@@ -65,7 +65,7 @@ public interface IGuicedWebSocket {
      * @param receiver the receiver instance
      */
     static void addWebSocketMessageReceiver(IWebSocketMessageReceiver<?, ?> receiver) {
-        synchronized ("Websocket") {
+        synchronized (ReceiverRegistration.LOCK) {
             for (String messageName : receiver.messageNames()) {
                 addReceiver(receiver, messageName);
             }
@@ -94,7 +94,7 @@ public interface IGuicedWebSocket {
      * @param action the action name to register
      */
     static void addReceiver(IWebSocketMessageReceiver<?, ?> messageReceiver, String action) {
-        if (messageListeners.isEmpty() && !loadingReceivers.get()) {
+        if (messageListeners.isEmpty() && !Boolean.TRUE.equals(loadingReceivers.get())) {
             loadingReceivers.set(true);
             try {
                 // Ensure the actual instance is tracked for subsequent loads
@@ -115,7 +115,7 @@ public interface IGuicedWebSocket {
      * @return the message listener map
      */
     static Map<String, IWebSocketMessageReceiver<?, ?>> getMessagesListeners() {
-        if (messageListeners.isEmpty() && !loadingReceivers.get()) {
+        if (messageListeners.isEmpty() && !Boolean.TRUE.equals(loadingReceivers.get())) {
             loadWebSocketReceivers();
         }
         return messageListeners;

@@ -18,7 +18,9 @@ public class GuicedEEClientPostStartup implements IGuicePostStartup<GuicedEEClie
     /**
      * Creates a new post-startup hook for WebSocket receiver loading.
      */
-    public GuicedEEClientPostStartup() {}
+    public GuicedEEClientPostStartup() {
+        // ServiceLoader creates this hook before the injector is ready.
+    }
 
     /**
      * Loads and registers WebSocket message receivers.

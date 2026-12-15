@@ -2,14 +2,18 @@ package com.guicedee.client.utils;
 
 import com.guicedee.client.Environment;
 import com.guicedee.client.IGuiceContext;
+import com.guicedee.client.services.IDefaultService;
 import com.guicedee.client.services.IGuiceDiscovery;
+import io.github.classgraph.ClassInfo;
 import io.github.classgraph.ClassInfoList;
+import io.github.classgraph.PackageInfo;
 import io.github.classgraph.ScanResult;
 import java.lang.annotation.Annotation;
 import java.lang.annotation.Repeatable;
 import java.lang.reflect.AnnotatedElement;
 import java.lang.reflect.Modifier;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -17,7 +21,8 @@ import java.util.function.Predicate;
 public final class Discovery {
     private Discovery() {}
 
-    private static volatile Registration registration = new Registration();
+    private static final String PACKAGE_INFO_SUFFIX = ".package-info";
+    private static final AtomicReference<Registration> REGISTRATION = new AtomicReference<>(new Registration());
 
     /** Scanning remains the compatibility default; applications opt into complete SPI registration. */
     public static String mode() {
@@ -50,7 +55,7 @@ public final class Discovery {
         private Registered load() {
             var providers = ServiceLoader.load(IGuiceDiscovery.class).stream()
                     .map(ServiceLoader.Provider::get)
-                    .sorted(Comparator.comparingInt((IGuiceDiscovery p) -> p.sortOrder())
+                    .sorted(Comparator.<IGuiceDiscovery>comparingInt(IDefaultService::sortOrder)
                             .thenComparing(p -> p.getClass().getName()))
                     .toList();
             Set<Class<?>> classes = new LinkedHashSet<>();
@@ -66,15 +71,15 @@ public final class Discovery {
 
     /** Discards the discovery index when the Guice lifecycle ends. */
     public static void clearRegistration() {
-        registration = new Registration();
+        REGISTRATION.set(new Registration());
     }
 
     public static List<Class<?>> registeredClasses() {
-        return registration.entries().classes();
+        return REGISTRATION.get().entries().classes();
     }
 
     public static List<Package> registeredPackages() {
-        return registration.entries().packages();
+        return REGISTRATION.get().entries().packages();
     }
 
     private static List<Class<?>> classes(Predicate<Class<?>> match, Function<ScanResult, ClassInfoList> scanQuery) {
@@ -142,42 +147,51 @@ public final class Discovery {
         elements.addAll(registeredPackages());
         if (!isSpiOnly()) {
             var scan = IGuiceContext.instance().getScanResult();
-            Set<io.github.classgraph.ClassInfo> infos = new LinkedHashSet<>(scan.getClassesWithAnnotation(annotation));
             Repeatable repeatable = annotation.getAnnotation(Repeatable.class);
-            if (repeatable != null) infos.addAll(scan.getClassesWithAnnotation(repeatable.value()));
             // ClassGraph stores package annotations separately from annotated classes.
             for (var pkg : scan.getPackageInfo()) {
-                if (pkg.getDirectAnnotationInfo(annotation.getName()) == null
-                        && (repeatable == null
-                                || pkg.getDirectAnnotationInfo(
-                                                repeatable.value().getName())
-                                        == null)) continue;
-                var info = scan.getClassInfo(pkg.getName() + ".package-info");
-                if (info != null) {
-                    elements.add(ClassLoading.loadClass(info).getPackage());
-                } else if (!pkg.getClassInfo().isEmpty()) {
-                    elements.add(ClassLoading.loadClass(pkg.getClassInfo().getFirst())
-                            .getPackage());
-                } else {
-                    try {
-                        elements.add(Class.forName(
-                                        pkg.getName() + ".package-info",
-                                        false,
-                                        Thread.currentThread().getContextClassLoader())
-                                .getPackage());
-                    } catch (ClassNotFoundException failure) {
-                        throw new IllegalArgumentException("Cannot load annotated package " + pkg.getName(), failure);
-                    }
+                if (hasPackageAnnotation(pkg, annotation, repeatable)) {
+                    elements.add(loadAnnotatedPackage(scan, pkg));
                 }
             }
-            for (var info : infos) {
-                Class<?> type = ClassLoading.loadClass(info);
-                elements.add(type.getSimpleName().equals("package-info") ? type.getPackage() : type);
+            for (var info : annotatedClassInfo(scan, annotation, repeatable)) {
+                elements.add(declaringElement(ClassLoading.loadClass(info)));
             }
         }
         List<A> result = new ArrayList<>();
         for (var element : elements) result.addAll(Arrays.asList(element.getAnnotationsByType(annotation)));
         return List.copyOf(result);
+    }
+
+    private static Set<ClassInfo> annotatedClassInfo(
+            ScanResult scan, Class<? extends Annotation> annotation, Repeatable repeatable) {
+        Set<ClassInfo> infos = new LinkedHashSet<>(scan.getClassesWithAnnotation(annotation));
+        if (repeatable != null) infos.addAll(scan.getClassesWithAnnotation(repeatable.value()));
+        return infos;
+    }
+
+    private static boolean hasPackageAnnotation(
+            PackageInfo pkg, Class<? extends Annotation> annotation, Repeatable repeatable) {
+        return pkg.getDirectAnnotationInfo(annotation.getName()) != null
+                || (repeatable != null && pkg.getDirectAnnotationInfo(repeatable.value().getName()) != null);
+    }
+
+    private static Package loadAnnotatedPackage(ScanResult scan, PackageInfo pkg) {
+        String infoName = pkg.getName() + PACKAGE_INFO_SUFFIX;
+        var info = scan.getClassInfo(infoName);
+        if (info != null) return ClassLoading.loadClass(info).getPackage();
+        var classes = pkg.getClassInfo();
+        if (!classes.isEmpty()) return ClassLoading.loadClass(classes.getFirst()).getPackage();
+        try {
+            return Class.forName(infoName, false, Thread.currentThread().getContextClassLoader()).getPackage();
+        } catch (ClassNotFoundException failure) {
+            throw new IllegalArgumentException("Cannot load annotated package " + pkg.getName(), failure);
+        }
+    }
+
+    private static AnnotatedElement declaringElement(Class<?> type) {
+        // The JVM represents package annotations on a synthetic package-info interface.
+        return type.getName().endsWith(PACKAGE_INFO_SUFFIX) ? type.getPackage() : type;
     }
     /** A global configuration has one declaring class or package, in either discovery mode. */
     public static <A extends Annotation> Optional<A> singleAnnotation(Class<A> annotation) {
@@ -187,7 +201,7 @@ public final class Discovery {
         return values.stream().findFirst();
     }
 
-    private static volatile Module selectedProcessConfigurationModule;
+    private static final AtomicReference<Module> SELECTED_PROCESS_CONFIGURATION_MODULE = new AtomicReference<>();
 
     /**
      * Trusted bootstrap only, after registering exactly one actual application root.
@@ -195,11 +209,11 @@ public final class Discovery {
      */
     public static synchronized void selectProcessConfigurationModule(Module owner) {
         Objects.requireNonNull(owner, "process configuration module");
-        var selected = selectedProcessConfigurationModule;
+        var selected = SELECTED_PROCESS_CONFIGURATION_MODULE.get();
         if (selected != null && selected != owner)
             throw new IllegalStateException("Process configuration module is already selected");
         requireRegisteredProcessRoot(owner);
-        selectedProcessConfigurationModule = owner;
+        SELECTED_PROCESS_CONFIGURATION_MODULE.set(owner);
     }
 
     private static void requireRegisteredProcessRoot(Module owner) {
@@ -220,7 +234,7 @@ public final class Discovery {
 
     /** Explicit named Java executable configuration. Native/legacy launches are unchanged when unset. */
     public static Optional<Module> processConfigurationModule() {
-        var selected = selectedProcessConfigurationModule;
+        var selected = SELECTED_PROCESS_CONFIGURATION_MODULE.get();
         if (selected != null) {
             requireRegisteredProcessRoot(selected);
             return Optional.of(selected);
@@ -244,23 +258,7 @@ public final class Discovery {
         // A Package has no module accessor. Resolve its package-info through the exact owner.
         registeredPackages().forEach(pkg -> addProcessPackage(elements, owner, pkg.getName()));
         if (!isSpiOnly()) {
-            var scan = IGuiceContext.instance().getScanResult();
-            Repeatable repeatable = annotation.getAnnotation(Repeatable.class);
-            Set<io.github.classgraph.ClassInfo> infos = new LinkedHashSet<>(scan.getClassesWithAnnotation(annotation));
-            if (repeatable != null) infos.addAll(scan.getClassesWithAnnotation(repeatable.value()));
-            for (var info : infos) {
-                if (info.getModuleInfo() == null
-                        || !owner.getName().equals(info.getModuleInfo().getName())) continue;
-                Class<?> type = Class.forName(owner, info.getName());
-                if (type != null) elements.add(type.getSimpleName().equals("package-info") ? type.getPackage() : type);
-            }
-            for (var pkg : scan.getPackageInfo()) {
-                if (pkg.getDirectAnnotationInfo(annotation.getName()) != null
-                        || (repeatable != null
-                                && pkg.getDirectAnnotationInfo(
-                                                repeatable.value().getName())
-                                        != null)) addProcessPackage(elements, owner, pkg.getName());
-            }
+            addScannedProcessElements(elements, annotation, owner);
         }
         List<A> values = new ArrayList<>();
         for (var element : elements) values.addAll(Arrays.asList(element.getDeclaredAnnotationsByType(annotation)));
@@ -270,9 +268,23 @@ public final class Discovery {
         return values.stream().findFirst();
     }
 
+    private static void addScannedProcessElements(
+            Set<AnnotatedElement> elements, Class<? extends Annotation> annotation, Module owner) {
+        var scan = IGuiceContext.instance().getScanResult();
+        Repeatable repeatable = annotation.getAnnotation(Repeatable.class);
+        for (var info : annotatedClassInfo(scan, annotation, repeatable)) {
+            if (info.getModuleInfo() == null || !owner.getName().equals(info.getModuleInfo().getName())) continue;
+            Class<?> type = Class.forName(owner, info.getName());
+            if (type != null) elements.add(declaringElement(type));
+        }
+        for (var pkg : scan.getPackageInfo()) {
+            if (hasPackageAnnotation(pkg, annotation, repeatable)) addProcessPackage(elements, owner, pkg.getName());
+        }
+    }
+
     private static void addProcessPackage(Set<AnnotatedElement> elements, Module owner, String name) {
         if (!owner.getPackages().contains(name)) return;
-        Class<?> info = Class.forName(owner, name + ".package-info");
+        Class<?> info = Class.forName(owner, name + PACKAGE_INFO_SUFFIX);
         if (info != null) elements.add(info.getPackage());
     }
 
