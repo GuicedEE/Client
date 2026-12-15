@@ -33,13 +33,15 @@ import java.util.Map;
 @Singleton
 @Log4j2
 public class GlobalProperties {
-    private final Map<String, Map<Object, Object>> groups;
+    // JSON providers serialize this field by name. Preserve the public wire format.
+    @SuppressWarnings("java:S1700")
+    private final Map<String, Map<Object, Object>> globalProperties;
 
     /**
      * Constructs a new GlobalProperties
      */
     public GlobalProperties() {
-        groups = new HashMap<>();
+        globalProperties = new HashMap<>();
     }
 
     /**
@@ -49,7 +51,7 @@ public class GlobalProperties {
      * @param properties Puts the property map into the global settings
      */
     public void addKey(String key, Map<Object, Object> properties) {
-        groups.put(key, properties);
+        globalProperties.put(key, properties);
     }
 
     /**
@@ -75,7 +77,7 @@ public class GlobalProperties {
     }
 
     private Map<Object, Object> groupForWrite(String key) {
-        return groups.computeIfAbsent(key, ignored -> new HashMap<>());
+        return globalProperties.computeIfAbsent(key, ignored -> new HashMap<>());
     }
 
     /**
@@ -88,7 +90,7 @@ public class GlobalProperties {
      */
     @SuppressWarnings({"unchecked", "UnusedReturnValue"})
     public <K, V> Map<K, V> getKey(String key) {
-        return (Map<K, V>) groups.get(key);
+        return (Map<K, V>) globalProperties.get(key);
     }
 
     /**
@@ -101,7 +103,7 @@ public class GlobalProperties {
      */
     @SuppressWarnings("unchecked")
     public <V> V getProperty(String key, String property) {
-        return (V) groups.get(key).get(property);
+        return (V) globalProperties.get(key).get(property);
     }
 
     /**
@@ -111,8 +113,8 @@ public class GlobalProperties {
      * @param property The property to remove from the assigned map
      */
     public void removeProperty(String key, String property) {
-        if (groups.containsKey(key)) {
-            groups.get(key).remove(property);
+        if (globalProperties.containsKey(key)) {
+            globalProperties.get(key).remove(property);
         }
     }
 
@@ -123,8 +125,8 @@ public class GlobalProperties {
      * @param property The property to return
      */
     public void emptyProperty(String key, String property) {
-        if (groups.containsKey(key)) {
-            groups.get(key).put(property, "");
+        if (globalProperties.containsKey(key)) {
+            globalProperties.get(key).put(property, "");
         }
     }
 
@@ -136,7 +138,7 @@ public class GlobalProperties {
     @Override
     public String toString() {
         try {
-            return JsonRepresentation.find().map(json -> json.write(this)).orElseGet(groups::toString);
+            return JsonRepresentation.find().map(json -> json.write(this)).orElseGet(globalProperties::toString);
         } catch (RuntimeException e) {
             log.error("Non-Mappable character in GlobalProperties Map, Can't toString()", e);
             return super.toString();
