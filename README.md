@@ -227,3 +227,9 @@ The default directory remains `logs`.
 SonarScanner uses the Java runtime already installed by CI to avoid a second
 runtime download. The scan still needs a valid SonarCloud token. Check the
 analysis step and snapshot publication separately from Maven verification.
+
+## Snapshot verification
+
+Pushes to master require Maven verification before snapshot publication.
+Check the Actions summary for separate SonarCloud scanner failures and the
+upload log for the timestamped snapshot. PR and release checks remain blocking.
