@@ -6,7 +6,7 @@ Add the library to opt in (version managed by the Guiced BOM):
 
 ```xml
 <dependency>
-    <groupId>guiced.net.representations</groupId>
+    <groupId>com.guicedee.representations</groupId>
     <artifactId>json-representation</artifactId>
 </dependency>
 ```

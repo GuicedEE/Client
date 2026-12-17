@@ -103,7 +103,7 @@ public interface IGuiceContext {
             }
             if (out == null) {
                 throw new IllegalStateException(
-                        "No Guice Contexts have been registered. Please add guiced.net:inject to the dependencies");
+                        "No Guice Contexts have been registered. Please add com.guicedee:inject to the dependencies");
             }
         }
         return out;

@@ -39,6 +39,6 @@ public final class JsonRepresentation {
 
     public static IJsonCodec require() {
         return find().orElseThrow(() -> new IllegalStateException("JSON representation is not installed; add "
-                + "guiced.net.representations:json-representation or provide IJsonCodec via SPI"));
+                + "com.guicedee.representations:json-representation or provide IJsonCodec via SPI"));
     }
 }
