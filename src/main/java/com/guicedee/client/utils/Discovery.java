@@ -53,11 +53,10 @@ public final class Discovery {
         }
 
         private Registered load() {
-            var providers = ServiceLoader.load(IGuiceDiscovery.class).stream()
-                    .map(ServiceLoader.Provider::get)
-                    .sorted(Comparator.<IGuiceDiscovery>comparingInt(IDefaultService::sortOrder)
-                            .thenComparing(p -> p.getClass().getName()))
-                    .toList();
+            List<IGuiceDiscovery<?>> providers = new ArrayList<>();
+            ServiceLoader.load(IGuiceDiscovery.class).forEach(providers::add);
+            providers.sort(Comparator.<IGuiceDiscovery<?>>comparingInt(IDefaultService::sortOrder)
+                    .thenComparing(p -> p.getClass().getName()));
             Set<Class<?>> classes = new LinkedHashSet<>();
             Set<Package> packages = new LinkedHashSet<>();
             for (IGuiceDiscovery<?> provider : providers) {
