@@ -23,8 +23,8 @@ final class SpiFailureDiagnostic {
 
     static void emit(String loaderIdentity, ServiceLoader.Provider<?> provider, Throwable failure) {
         try {
-            String setting = System.getProperty(PROPERTY);
-            Filter filter = filter(setting == null ? System.getenv(ENVIRONMENT) : setting);
+            String setting = Environment.getSystemPropertyOrEnvironment(java.util.List.of(PROPERTY, ENVIRONMENT), "");
+            Filter filter = filter(setting);
             if (filter == null || !("java.util.ServiceLoader[" + filter.spi + "]").equals(loaderIdentity)) return;
             String actual = provider.type().getName();
             if (!filter.provider.equals(actual)) return;

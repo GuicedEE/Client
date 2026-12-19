@@ -1,6 +1,9 @@
 package com.guicedee.client;
 
 import com.guicedee.client.annotations.EnvironmentProperty;
+import com.guicedee.client.annotations.CerialDevice;
+import com.guicedee.client.annotations.PropertyKey;
+import com.guicedee.client.annotations.JvmServiceDefaults;
 import com.guicedee.client.annotations.GuiceOptions;
 import lombok.extern.log4j.Log4j2;
 
@@ -38,26 +41,60 @@ public class Environment {
     private static final AtomicReference<Map<String, String>> APPLICATION_DEFAULTS =
             new AtomicReference<>(Collections.emptyMap());
 
+    // Only explicit @JvmServiceDefaults declarations may bridge to libraries outside Environment.
+    private static final Map<String, String> installedServiceDefaults = new LinkedHashMap<>();
+
     /**
      * Registers bootstrap and application-specific annotation defaults without resolving or
-     * promoting them to system properties. Call before creating the Guice context.
+     * promoting them to system properties except for explicit JvmServiceDefaults. Call before creating the Guice context.
      * Class declarations override package declarations; external configuration takes precedence.
      */
-    public static void configureApplication(Class<?> applicationClass) {
+    public static synchronized void configureApplication(Class<?> applicationClass) {
         Objects.requireNonNull(applicationClass, "applicationClass");
         Map<String, String> defaults = new LinkedHashMap<>();
-        collectApplicationDefaults(applicationClass.getPackage(), defaults);
-        collectApplicationDefaults(applicationClass, defaults);
+        var serviceKeys = new java.util.LinkedHashSet<String>();
+        collectApplicationDefaults(applicationClass.getPackage(), defaults, serviceKeys);
+        collectApplicationDefaults(applicationClass, defaults, serviceKeys);
+        installedServiceDefaults.forEach((key, value) -> System.getProperties().remove(key, value));
+        installedServiceDefaults.clear();
         APPLICATION_DEFAULTS.set(Map.copyOf(defaults));
+        for (String key : serviceKeys) {
+            // Legacy serial properties are also explicit external configuration.
+            if (key.startsWith("gnu.io.rxtx.") && System.getProperty(key.replace(".rxtx.", ".")) != null) continue;
+            String value = getConfiguredValue(key);
+            if (value != null && System.getProperties().putIfAbsent(key, value) == null) {
+                installedServiceDefaults.put(key, value);
+            }
+        }
     }
 
     private static void collectApplicationDefaults(
-            java.lang.reflect.AnnotatedElement element, Map<String, String> defaults) {
+            java.lang.reflect.AnnotatedElement element, Map<String, String> defaults, java.util.Set<String> serviceKeys) {
         GuiceOptions options = element.getDeclaredAnnotation(GuiceOptions.class);
         if (options != null) {
             defaults.put(
                     "GUICEDEE_DISCOVERY_MODE", options.discoveryMode().name().toLowerCase(Locale.ROOT));
             defaults.put("GUICEDEE_LOG_LEVEL", options.logLevel());
+        }
+        for (var annotation : element.getDeclaredAnnotations()) {
+            var type = annotation.annotationType();
+            if (!type.getPackageName().equals(PropertyKey.class.getPackageName())) continue;
+            for (var method : type.getDeclaredMethods()) {
+                PropertyKey binding = method.getDeclaredAnnotation(PropertyKey.class);
+                if (binding == null) continue;
+                try {
+                    String value = (String) method.invoke(annotation);
+                    if (!PropertyKey.INHERIT.equals(value)) {
+                        defaults.put(binding.value(), value);
+                        if (type == JvmServiceDefaults.class) serviceKeys.add(binding.value());
+                    }
+                } catch (ReflectiveOperationException failure) {
+                    throw new IllegalStateException("Cannot read application setting " + method, failure);
+                }
+            }
+        }
+        for (CerialDevice device : element.getDeclaredAnnotationsByType(CerialDevice.class)) {
+            defaults.put("CERIAL_PORT_" + device.port() + "_DEVICE", device.value());
         }
         for (EnvironmentProperty property : element.getDeclaredAnnotationsByType(EnvironmentProperty.class)) {
             if (property.name().isBlank()) {
